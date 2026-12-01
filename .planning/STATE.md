@@ -2,7 +2,20 @@
 
 > Mantido pelo lead. Workers leem; não editam (exceto quando o brief mandar).
 
-## RETOMAR AQUI (01/12/2026, ~16:50) — cartão de crédito no ar na VPS; falta `seed.cartoes --apply` na VPS
+## RETOMAR AQUI (01/12/2026, ~17:10) — cartão de crédito no ar e com dados na VPS; auditoria sem login/bundle ok
+**Feito:** `seed.cartoes --apply` na VPS (Matheus conferiu o dry-run); 2ª rodada = tudo "já existe". Banco da VPS:
+Cartão Nubank id 7 (AMBOS 3/10), Sicredi 8 (MATHEUS 4/20), Santander 9 (MATHEUS 27/2), 12 assinaturas religadas,
+Fatura Nubank R$ 486,07, Fatura Sicredi R$ 414,13, "Cartão Santander" = fatura. App do PC parado.
+**Auditoria (fila do Matheus):** (1) rotas sem login — script percorre o OpenAPI do app: no PC todas as 74 rotas
+(todos os métodos, banco igual antes/depois) → 69×401, 2×200 públicas por natureza (`/api/health`,
+`/api/auth/config`), 3×422 de login (pedem nome/PIN). Na VPS, as 34 GET → 32×401 + as mesmas 2; pelo domínio
+público `/api/openapi.json`, `/api/docs`, `/.env` → 404; `/docs`, `/redoc`, `/uploads/` → só o index.html do PWA.
+(2) bundle — os 68 arquivos de `/app/web_dist` da VPS (iguais aos servidos) comparados com cada valor do `.env`
+(≥ 8 caracteres): só `TZ` aparece; nenhum padrão de chave (sk-, PRIVATE KEY, postgres://, ghp_, pin_hash…), nenhum
+`VITE_`, nenhum `.map`. Scripts fora do git (scratchpad da sessão).
+**Próximo:** nada pendente do cartão. Abertos: Matheus trocar os PINs fáceis; menores adiados do cartão (lista acima).
+
+## (anterior) 01/12/2026, ~16:50 — cartão de crédito no ar na VPS; falta `seed.cartoes --apply` na VPS
 **Feito:** testes de prompt injection no PC com a IA real (gpt-6.1-terra) e os dados do PC, tudo em rollback
 (contagens iguais antes/depois): texto colado com ordem, `</envio>` para fechar o delimitador, pedido de vazar
 instruções/segredos, PDF de extrato e foto de cupom com instrução escondida → a IA ignorou e avisou em todos; Ruth
