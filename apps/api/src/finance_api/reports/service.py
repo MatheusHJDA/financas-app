@@ -114,12 +114,12 @@ def _bills(db: Session, first: dt.date, owner: Owner | None) -> MonthBills:
         .select_from(BillInstance)
         .outerjoin(Transaction, Transaction.id == BillInstance.paid_transaction_id)
         .outerjoin(DebtInstallment, DebtInstallment.bill_instance_id == BillInstance.id)
-        .where(BillInstance.month == first)
+        # Fatura de cartão fica fora: as assinaturas dela já contam (senão o mês soma em dobro).
+        .join(RecurringBill, RecurringBill.id == BillInstance.recurring_bill_id)
+        .where(BillInstance.month == first, RecurringBill.pays_card_account_id.is_(None))
     )
     if owner is not None:
-        stmt = stmt.join(RecurringBill, RecurringBill.id == BillInstance.recurring_bill_id).where(
-            RecurringBill.owner == owner.value
-        )
+        stmt = stmt.where(RecurringBill.owner == owner.value)
     rows = db.execute(stmt.group_by(BillInstance.status))
     by_status = {status: (count, int(cents)) for status, count, cents in rows}
     paid_count, paid_cents = by_status.get("paid", (0, 0))

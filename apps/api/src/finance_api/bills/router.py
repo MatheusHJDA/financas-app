@@ -325,6 +325,35 @@ def _pay_debt_instance(
     )
 
 
+_CARD_PAY_FIELDS = "Para a fatura, informe o valor pago e a conta."
+
+
+def _pay_card_instance(
+    db: DbSession, user: CurrentUser, inst: BillInstance, bill: RecurringBill, body: BillPayRequest
+) -> None:
+    """Fatura de cartão: transferência conta → cartão (a diferença sai em settle_card_payment)."""
+    if body.transaction_id is not None or body.amount_cents is None or body.account_id is None:
+        raise HTTPException(422, _CARD_PAY_FIELDS)
+    card = db.get(Account, bill.pays_card_account_id)
+    assert card is not None  # FK RESTRICT
+    create_transaction(
+        db,
+        user,
+        TxData(
+            kind="transfer",
+            amount_cents=body.amount_cents,
+            date=body.date or today_sp(),
+            description=f"Fatura {card.name}",
+            account_id=body.account_id,
+            to_account_id=card.id,
+            category_id=None,
+            owner=bill.owner,
+        ),
+        bill_instance_id=inst.id,
+        card_difference_category_id=body.category_id,
+    )
+
+
 @router.post("/bill-instances/{id}/pay", response_model=BillInstanceOut)
 def pay_bill_instance(
     id: int, db: DbSession, user: User, body: BillPayRequest | None = None
@@ -341,6 +370,10 @@ def pay_bill_instance(
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta parcela já foi adiantada.")
     if bill.debt_id is not None:
         _pay_debt_instance(db, user, inst, bill.debt_id, body or BillPayRequest())
+        db.commit()
+        return _instance_out(inst, bill)
+    if bill.pays_card_account_id is not None:
+        _pay_card_instance(db, user, inst, bill, body or BillPayRequest())
         db.commit()
         return _instance_out(inst, bill)
     before = _inst_snap(inst)

@@ -97,3 +97,151 @@ def test_patch_valida_com_os_valores_combinados(client_as, users, account, card,
     assert resp.status_code == 422
     resp = client.patch(f"/api/recurring-bills/{bill['id']}", json={"account_id": card.id})
     assert resp.status_code == 422
+
+
+# --- Pagar a fatura pela conta fixa (Task 3) -------------------------------------------------
+
+
+def _pay_setup(db, users, account, card, owner_card="AMBOS"):
+    """Assinatura de 120,00 já lançada no cartão + fatura aberta de dezembro."""
+    from finance_api.db.models import BillInstance, RecurringBill, Transaction
+
+    card.owner = owner_card
+    db.add(
+        Transaction(
+            kind="expense",
+            amount_cents=12000,
+            date=date(2026, 12, 4),
+            description="Spotify",
+            account_id=card.id,
+            owner=owner_card,
+            created_by=users["matheus"].id,
+            source="manual",
+        )
+    )
+    bill = RecurringBill(
+        owner="AMBOS",
+        name="Fatura Nubank",
+        amount_cents=12000,
+        due_day=10,
+        start_month=date(2026, 12, 1),
+        account_id=account.id,
+        pays_card_account_id=card.id,
+    )
+    db.add(bill)
+    db.flush()
+    inst = BillInstance(
+        recurring_bill_id=bill.id,
+        month=date(2026, 12, 1),
+        due_date=date(2026, 12, 10),
+        amount_cents=12000,
+    )
+    db.add(inst)
+    db.flush()
+    return inst
+
+
+def test_pagar_fatura_cria_transferencia_e_diferenca(client_as, users, db, account, card) -> None:
+    from sqlalchemy import select
+
+    from finance_api.db.models import BillInstance, Category, Transaction
+
+    assinaturas = Category(name="Assinaturas", kind="expense", is_recurring_card_allowed=True)
+    db.add(assinaturas)
+    inst = _pay_setup(db, users, account, card)
+    resp = client_as(users["matheus"]).post(
+        f"/api/bill-instances/{inst.id}/pay",
+        json={
+            "amount_cents": 15000,
+            "account_id": account.id,
+            "date": "2026-12-10",
+            "category_id": assinaturas.id,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "paid"
+    db.expire_all()
+    paid = db.get(BillInstance, inst.id)
+    transfer = db.get(Transaction, paid.paid_transaction_id)
+    assert transfer.kind == "transfer"
+    assert transfer.amount_cents == 15000
+    assert transfer.description == "Fatura Cartão Nubank"
+    assert (transfer.account_id, transfer.to_account_id) == (account.id, card.id)
+    assert transfer.date == date(2026, 12, 10)
+    diff = db.scalar(select(Transaction).where(Transaction.origin_transaction_id == transfer.id))
+    assert diff.amount_cents == 3000
+    assert diff.category_id == assinaturas.id
+
+
+def test_pagar_fatura_sem_valor_422(client_as, users, db, account, card) -> None:
+    inst = _pay_setup(db, users, account, card)
+    resp = client_as(users["matheus"]).post(f"/api/bill-instances/{inst.id}/pay", json={})
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Para a fatura, informe o valor pago e a conta."
+
+
+def test_pagar_fatura_com_transaction_id_422(client_as, users, db, account, card) -> None:
+    inst = _pay_setup(db, users, account, card)
+    resp = client_as(users["matheus"]).post(
+        f"/api/bill-instances/{inst.id}/pay", json={"transaction_id": 1}
+    )
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Para a fatura, informe o valor pago e a conta."
+
+
+def test_ruth_nao_paga_fatura_de_cartao_do_matheus(client_as, users, db, account, card) -> None:
+    from sqlalchemy import func, select
+
+    from finance_api.db.models import Transaction
+
+    inst = _pay_setup(db, users, account, card, owner_card="MATHEUS")
+    before = db.scalar(select(func.count()).select_from(Transaction))
+    resp = client_as(users["ruth"]).post(
+        f"/api/bill-instances/{inst.id}/pay",
+        json={"amount_cents": 50000, "account_id": account.id},
+    )
+    assert resp.status_code == 403
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(Transaction)) == before
+
+
+def test_relatorio_do_mes_ignora_fatura(client_as, users, db, account, card) -> None:
+    from finance_api.db.models import BillInstance, RecurringBill
+
+    inst = _pay_setup(db, users, account, card)
+    sub = RecurringBill(
+        owner="AMBOS",
+        name="Spotify",
+        amount_cents=12000,
+        due_day=4,
+        start_month=date(2026, 12, 1),
+        account_id=card.id,
+    )
+    db.add(sub)
+    db.flush()
+    db.add(
+        BillInstance(
+            recurring_bill_id=sub.id,
+            month=date(2026, 12, 1),
+            due_date=date(2026, 12, 4),
+            amount_cents=12000,
+        )
+    )
+    db.flush()
+    client = client_as(users["matheus"])
+    sub_inst = next(
+        i
+        for i in client.get("/api/bill-instances", params={"limit": 200}).json()["items"]
+        if i["recurring_bill_id"] == sub.id
+    )
+    assert client.post(f"/api/bill-instances/{sub_inst['id']}/pay").status_code == 200
+    assert (
+        client.post(
+            f"/api/bill-instances/{inst.id}/pay",
+            json={"amount_cents": 15000, "account_id": account.id, "date": "2026-12-10"},
+        ).status_code
+        == 200
+    )
+    bills = client.get("/api/reports/month?month=2026-12").json()["bills"]
+    assert bills["paid_cents"] == 12000
+    assert bills["total_count"] == 1

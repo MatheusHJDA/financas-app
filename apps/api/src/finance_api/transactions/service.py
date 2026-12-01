@@ -163,6 +163,10 @@ def create_transaction(
     ensure_can_write(user, Owner(data.owner))
     account, category = validate(db, data)
     ensure_can_move(user, account)
+    paying_card = data.kind == "transfer" and is_card(db, data.to_account_id)
+    if paying_card:
+        # pagar a fatura pode lançar a diferença no cartão: exige poder mexer nele (antes de gravar)
+        ensure_can_move(user, db.get(Account, data.to_account_id))
     duplicates = find_possible_duplicates(
         db,
         account_id=data.account_id,
@@ -191,7 +195,7 @@ def create_transaction(
         after=snapshot(tx),
     )
     card = None
-    if data.kind == "transfer" and is_card(db, data.to_account_id):
+    if paying_card:
         card = settle_card_payment(
             db,
             user,
