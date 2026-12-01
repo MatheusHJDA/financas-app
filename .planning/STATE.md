@@ -2,6 +2,28 @@
 
 > Mantido pelo lead. Workers leem; não editam (exceto quando o brief mandar).
 
+## RETOMAR AQUI (01/12/2026, tarde) — cartão de crédito pronto no PC (branch `cartao-de-credito`); Matheus testando
+**Pedido:** contas fixas cobradas no cartão + pagamento da fatura = gasto em dobro. Caminho A aprovado: spec
+`docs/superpowers/specs/2026-12-01-cartao-de-credito-design.md`, plano `docs/superpowers/plans/2026-12-01-cartao-de-credito.md`.
+**Feito (commits `8623c63`..`25f3d88`, sem merge):** migração 0005 (`recurring_bills.pays_card_account_id`,
+`transactions.origin_transaction_id`); `cards/service.py` `settle_card_payment` em toda transferência para cartão
+(folha "Pagar fatura", chat, Lançar): marca a fatura aberta mais antiga (até 20 dias) e lança "Outras compras no
+cartão" = min(pago, saldo positivo do cartão), categoria "Outros" (ou a escolhida na folha); apagar/trocar destino ou
+tipo da transferência apaga a diferença e reabre a fatura; pagamento antes do início do cartão → 422; fatura paga
+guarda o valor pago. Relatório do mês e "Total mensal" sem faturas. Web: tipo "Fatura de cartão" na conta fixa,
+forma "Cartão" ↔ só cartões, folha "Pagar fatura" (lançado / pago / diferença), avisos `X-Card-*` no chat/Lançar.
+Testes: api 686, web 538, e2e 108 (2 ignorados de sempre). Revisão final (subagente): 3 importantes corrigidos +
+"valor pago" regraduado; 10 menores adiados (lista no fim da conversa de 01/12; os principais: PATCH que transforma
+transferência comum em pagamento de cartão não liquida; DELETE só checa a conta de origem; confirm-batch sem avisos).
+**PC (cópia de teste, backup antes `backups/financas-20261201-145711.dump`):** api em `localhost:8010` com o override
+sem VAPID; 0005 aplicada; `seed.cartoes --apply` feito: Cartão Nubank (AMBOS, fecha 3, vence 10), Sicredi (MATHEUS,
+4/20), Santander (MATHEUS, 27/2); 10 assinaturas → Nubank, Seguro Loovi/Academia → Sicredi; "Cartão de todos"
+(MATHEUS) excluída; "Cartão Santander" virou fatura; criadas "Fatura Nubank" (R$ 486,07) e "Fatura Sicredi"
+(R$ 414,13). Ruth não marca Seguro Loovi/Academia como pagas (cartão só do Matheus — combinado).
+Testes do PC: porta 55432 reservada pelo Windows → Postgres de teste em 54329 + `TEST_DATABASE_ADMIN_URL`.
+**Próximo:** Matheus testa no PC → aprovado: merge no `master`, push; na VPS backup + `git pull` + `up -d --build`
+(aplica 0005) + `docker compose ... exec api python -m finance_api.seed.cartoes` (dry-run, conferir) e `--apply`.
+
 ## RETOMAR AQUI (01/12/2026) — correções de 01/12 aprovadas e no ar
 **Pedido:** `docs/referencia/correcoes/correcoes-pendentes.txt` (2 itens) — fluxo: backup da VPS → PC → corrigir no
 PC → Matheus revisa → só então subir na VPS.
