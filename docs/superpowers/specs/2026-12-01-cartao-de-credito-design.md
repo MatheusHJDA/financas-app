@@ -25,8 +25,6 @@ Matheus vai testar no PC para ver se fica "confuso ou funcional" antes de subir.
 
 - Ciclo de fatura por data de fechamento (que compra cai em qual fatura). A diferença é calculada pelo saldo do
   cartão, que dispensa o ciclo; o fechamento fica só guardado/exibido.
-- Mudar o chat/IA: "paguei a fatura" pelo chat continua criando transferência simples (sem diferença automática e sem
-  marcar a conta fixa). O caminho recomendado é pagar pela conta fixa da fatura.
 - Reescrever o histórico: lançamentos já feitos (fatura do Santander de 30/11 como despesa, Amil de R$ 0,01) ficam.
 - Parcelamento no cartão, limite do cartão, importar fatura.
 
@@ -73,6 +71,21 @@ A folha mostra antes de confirmar: "Lançado no cartão: R$ X · Fatura paga: R$
 Pago a menos do que o lançado (assinatura que já cai na próxima fatura) não gera nada: o saldo negativo fica para a
 próxima fatura.
 
+### Pagar pelo chat ou por "Lançar à mão" (pedido do Matheus na aprovação)
+
+A mesma regra vale para **qualquer transferência nova para um cartão**, venha de onde vier (folha da fatura, chat,
+Lançar à mão): uma função única no servidor, chamada ao criar a transferência.
+
+- Se houver instância **aberta** de fatura daquele cartão (a de vencimento mais antigo, até 20 dias depois da data
+  do pagamento), ela é marcada como paga com essa transferência.
+- Se o saldo do cartão ficar positivo, cria a despesa "Outras compras no cartão" com o excedente. Pelo chat/Lançar
+  não há escolha de categoria: vai em "Outros" (a folha da fatura deixa escolher). A tela avisa depois de gravar
+  ("Diferença de R$ X lançada como Outras compras no cartão").
+- Editar a transferência depois não recalcula a diferença; apagá-la apaga a despesa de diferença e reabre a fatura.
+  Matheus confere e ajusta à mão pelas transações se algo sair do esperado (palavras dele).
+- A despesa de diferença guarda de qual transferência veio (`origin_transaction_id`, migração 0005) — é isso que
+  permite apagá-la junto.
+
 ### Assinatura no cartão
 
 Nada muda no "Marcar como paga": a conta fixa apontada para o cartão gera a despesa no cartão (fatura aberta sobe).
@@ -91,7 +104,7 @@ Roda no PC para o teste e, aprovado, na VPS (dry-run por padrão, idempotente):
 
 - Cartões: **Cartão Nubank** (dono AMBOS — mesma regra da conta corrente Nubank (Matheus), para a Ruth seguir
   marcando as assinaturas; fecha 03, vence 10), **Cartão Sicredi** (dono MATHEUS; fecha 04, vence 20), **Cartão
-  Santander** (dono MATHEUS; vence 02, fechamento em branco). Saldo inicial 0 em 01/12/2026.
+  Santander** (dono MATHEUS; fecha 27, vence 02). Saldo inicial 0 em 01/12/2026.
 - Assinaturas → Cartão Nubank: Amil, Cartão de Todos (AMBOS), Apple, Amazon Prime, Google, Spotify, Beat tênis,
   Claude, VPS, Hostinger. → Cartão Sicredi: Seguro Loovi, Academia. Forma de pagamento "Cartão".
 - Excluir a conta fixa duplicada "Cartão de todos" (dono MATHEUS, id 15) — instâncias abertas somem; se tiver
@@ -111,7 +124,7 @@ Roda no PC para o teste e, aprovado, na VPS (dry-run por padrão, idempotente):
 ## Decisões do lead na revisão (o Matheus pode corrigir)
 
 - **Desfazer:** apagar a transferência que pagou uma fatura reabre a instância (como hoje) e apaga junto a despesa
-  "Outras compras no cartão" criada no mesmo pagamento (as duas levam o `bill_instance_id`). Hoje mudar um lançamento
+  "Outras compras no cartão" criada por ela (`origin_transaction_id`). Hoje mudar um lançamento
   para não-despesa solta a conta paga (`transactions/service.py`, `release_bill_instance`): para faturas, a
   transferência é o lançamento válido — editar valor/data dela não solta; trocar o tipo ou a conta de destino solta.
 - **Vincular lançamento existente** (`transaction_id`) a uma fatura: fora desta versão (422 com mensagem clara).
