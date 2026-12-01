@@ -2,6 +2,30 @@
 
 > Mantido pelo lead. Workers leem; não editam (exceto quando o brief mandar).
 
+## RETOMAR AQUI (01/12/2026) — correções de 01/12 prontas no branch `correcoes-dezembro`; aguardando revisão do Matheus
+**Pedido:** `docs/referencia/correcoes/correcoes-pendentes.txt` (2 itens) — fluxo: backup da VPS → PC → corrigir no
+PC → Matheus revisa → só então subir na VPS.
+**Feito em 01/12:**
+1. Backup fresco na VPS (`~/backups/financas-20261201-122438.dump`, também no volume) copiado ao PC por
+   `./tasks.ps1 backup-vps` (`backups/vps/financas-20261201-122438.dump`, sha256 ok) e restaurado no banco do PC
+   (backup de segurança antes, no volume: `financas-20261201-122607.dump`). Contagens iguais à VPS (137 lançamentos,
+   6 contas, 419 auditoria); 12 anexos copiados para o volume `uploads` do PC.
+2. App do PC no ar **só para revisão**: `http://localhost:8010` (a 8000 é do `tv-project`), com um override fora do
+   git que zera `VAPID_PUBLIC_KEY/PRIVATE_KEY` — com as inscrições vindas da VPS, a api do PC mandaria avisos em
+   dobro aos celulares. Subir/derrubar: `docker compose -f infra/docker-compose.yml -f <override> --env-file .env`;
+   sem o override **não** suba a api do PC com estes dados. Login no PC: nome + PIN (sem chave de acesso).
+3. `acff64c` fix(empréstimo): "Revisar pagamento" não importava `features/accounts/ui.css` (campos crus fora da tela
+   Contas; `u8-sr` visível na tela do empréstimo). Import na folha e na tela + resumo em linhas.
+4. `706aa06` feat(contas): botão "Excluir conta" na edição, confirmação com aviso. Decisão do Matheus (01/12): **só
+   conta vazia** sai (regra do servidor mantida, 409 se tiver lançamento/conta fixa); em uso → "Inativar conta".
+   Hoje só "Dinheiro" e "Enfermagem do Trabalho" estão vazias.
+Verificação: ruff ok, pytest 649, web 525 (lint/tsc/build ok), bundle 92,5 kB, e2e 105 (2 ignorados, os de sempre).
+Achado: a porta 55432 do `testdb` caiu numa faixa reservada pelo Windows (`netsh int ipv4 show excludedportrange
+protocol=tcp`: 55391–55490) — o `check` falha ao subir o `financas-pgtest`. Contorno usado: Postgres de teste em
+outra porta + `TEST_DATABASE_ADMIN_URL`. (Reiniciar o Windows/`winnat` costuma liberar.)
+**Próximo:** Matheus revisa (localhost:8010) → aprovado: merge no `master`, push, na VPS backup + `git pull` +
+`up -d --build` (deploy-vps seção 7). Item 7 do checklist de 19/11 (trocar PINs) segue aberto.
+
 ## RETOMAR AQUI (19/11/2026, ~12:15) — PIN fácil bloqueado; falta o Matheus trocar os PINs
 **Situação:** `https://app.precei.com` é o app oficial desde o corte de 19/11 00:43. Login em duas etapas ligado
 (`REQUIRE_PASSKEY=true`). Testes nos aparelhos feitos em 19/11 manhã (checklist abaixo). App do PC **desligado**
