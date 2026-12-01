@@ -210,3 +210,71 @@ describe("criar e editar em painel", () => {
     expect(writes(calls)).toEqual([]);
   });
 });
+
+describe("excluir conta", () => {
+  const startDelete = async (me = RUTH, overrides = {}) => {
+    const server = await openAs(me, overrides);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar conta Nubank Ruth" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir conta Nubank Ruth" }));
+    return server;
+  };
+
+  it("nova conta não tem botão de excluir", async () => {
+    await openAs(RUTH);
+    fireEvent.click(screen.getByRole("button", { name: "Nova conta" }));
+    expect(screen.queryByRole("button", { name: /^Excluir conta/ })).toBeNull();
+  });
+
+  it("pede confirmação com aviso antes de apagar; nada é gravado até confirmar", async () => {
+    const { calls } = await startDelete();
+    const dialog = screen.getByRole("dialog", { name: "Excluir conta" });
+    expect(within(dialog).getByText("Excluir a conta Nubank Ruth?")).toBeTruthy();
+    expect(within(dialog).getByText(/não dá para desfazer/)).toBeTruthy();
+    expect(within(dialog).getByText(/sem lançamentos e sem contas fixas/)).toBeTruthy();
+    expect(within(dialog).getByText(/metas ligadas a ela ficam sem conta/)).toBeTruthy();
+    expect(within(dialog).queryByRole("form", { name: "Editar conta" })).toBeNull();
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("confirmar apaga com DELETE, fecha o painel e tira a conta da lista", async () => {
+    const { calls } = await startDelete();
+    fireEvent.click(screen.getByRole("button", { name: "Sim, excluir" }));
+    await waitFor(() => expect(writes(calls)).toEqual(["DELETE /accounts/1"]));
+    await screen.findByText("Conta excluída.");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Nubank Ruth")).toBeNull());
+  });
+
+  it("cancelar volta ao formulário de edição sem gravar", async () => {
+    const { calls } = await startDelete();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("form", { name: "Editar conta" })).toBeTruthy();
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("conta com lançamentos (409): explica, some o confirmar e oferece inativar", async () => {
+    const conflict = () => json({ detail: "A conta tem lançamentos ou contas a pagar; inative-a." }, 409);
+    const { calls } = await startDelete(RUTH, { "DELETE /accounts/:id": conflict });
+    fireEvent.click(screen.getByRole("button", { name: "Sim, excluir" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("está em uso (tem lançamentos ou contas fixas)");
+    expect(screen.queryByRole("button", { name: "Sim, excluir" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Inativar Nubank Ruth" }));
+    await waitFor(() => expect(writes(calls)).toEqual(["DELETE /accounts/1", "PATCH /accounts/1"]));
+    expect(await bodyOf(calls, "PATCH /accounts/1")).toEqual({ active: false });
+    await screen.findByText("Conta inativada.");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("conta já inativa com lançamentos: não oferece inativar de novo", async () => {
+    const conflict = () => json({ detail: "A conta tem lançamentos ou contas a pagar; inative-a." }, 409);
+    const server = isolate(makeServer(RUTH, { "DELETE /accounts/:id": conflict }));
+    server.state.accounts[0] = { ...server.state.accounts[0], active: false };
+    renderApp(<AccountsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar conta Nubank Ruth" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir conta Nubank Ruth" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sim, excluir" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("já está inativa");
+    expect(screen.queryByRole("button", { name: "Inativar Nubank Ruth" })).toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../api/client";
 import { useAuth } from "../../auth/AuthProvider";
@@ -19,6 +19,7 @@ import {
   type Tone,
 } from "../../ui";
 import { AccountForm } from "./AccountFormFields";
+import { ConfirmBar } from "./ConfirmBar";
 import { accountToForm, emptyAccountForm, type AccountBody } from "./accountForm";
 import { CoupleTotal, InvoicesAndDebts, ownerTotalCents, type Overview } from "./BalancesSection";
 import { useAllAccounts } from "./queries";
@@ -26,6 +27,7 @@ import {
   ACCOUNT_TYPE_LABEL,
   OWNER_LABEL,
   OWNERS,
+  ApiError,
   assertOk,
   canWrite,
   errorMessage,
@@ -36,7 +38,15 @@ import {
 import "./ui.css";
 import "./accounts.css";
 
-type Editing = { kind: "new" } | { kind: "edit"; account: Account } | null;
+type Editing = { kind: "new" } | { kind: "edit" | "delete"; account: Account } | null;
+
+const AFTER_CHANGE = ["accounts", "overview", "goals"];
+const SHEET_TITLE = {
+  new: "Nova conta",
+  edit: "Editar conta",
+  delete: "Excluir conta",
+} as const;
+const DELETE_FORBIDDEN = "Você não pode excluir essa conta.";
 
 async function loadOverview(): Promise<Overview> {
   const { data, response } = await api.GET("/overview");
@@ -78,14 +88,47 @@ export default function AccountsPage() {
     onSuccess: async (_data, input) => {
       setEditing(null);
       setNotice(input.id === null ? "Conta criada." : "Conta atualizada.");
-      await Promise.all(
-        ["accounts", "overview", "goals"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
-      );
+      await refresh();
+    },
+  });
+
+  const refresh = () => Promise.all(AFTER_CHANGE.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+
+  // Exclusão: o servidor só apaga conta sem lançamentos e sem contas fixas (409 nas outras).
+  const remove = useMutation({
+    mutationFn: async (id: number) => {
+      const { response, error } = await api.DELETE("/accounts/{id}", {
+        params: { path: { id } },
+      });
+      assertOk(response, error);
+    },
+    onSuccess: async () => {
+      setEditing(null);
+      setNotice("Conta excluída.");
+      await refresh();
+    },
+  });
+
+  // Saída oferecida quando a conta está em uso: inativar (sai dos saldos e das listas de escolha).
+  const inactivate = useMutation({
+    mutationFn: async (id: number) => {
+      const { response, error } = await api.PATCH("/accounts/{id}", {
+        params: { path: { id } },
+        body: { active: false },
+      });
+      assertOk(response, error);
+    },
+    onSuccess: async () => {
+      setEditing(null);
+      setNotice("Conta inativada.");
+      await refresh();
     },
   });
 
   const open = (next: Editing) => {
     save.reset();
+    remove.reset();
+    inactivate.reset();
     setNotice("");
     setEditing(next);
   };
@@ -144,11 +187,7 @@ export default function AccountsPage() {
         ) : null}
       </div>
 
-      <Sheet
-        open={editing !== null}
-        title={editing?.kind === "edit" ? "Editar conta" : "Nova conta"}
-        onClose={() => open(null)}
-      >
+      <Sheet open={editing !== null} title={SHEET_TITLE[editing?.kind ?? "new"]} onClose={() => open(null)}>
         {editing?.kind === "new" ? (
           <AccountForm
             initial={emptyAccountForm(me?.owner ?? "AMBOS")}
@@ -171,8 +210,89 @@ export default function AccountsPage() {
             onCancel={() => open(null)}
           />
         ) : null}
+        {editing?.kind === "edit" ? (
+          <div className="acc-danger">
+            <Button
+              variant="danger"
+              icon={Trash2}
+              block
+              aria-label={`Excluir conta ${editing.account.name}`}
+              disabled={save.isPending}
+              onClick={() => open({ kind: "delete", account: editing.account })}
+            >
+              Excluir conta
+            </Button>
+          </div>
+        ) : null}
+        {editing?.kind === "delete" ? (
+          <DeleteAccount
+            account={editing.account}
+            remove={remove}
+            inactivate={inactivate}
+            onCancel={() => open({ kind: "edit", account: editing.account })}
+          />
+        ) : null}
       </Sheet>
     </section>
+  );
+}
+
+interface DeleteProps {
+  account: Account;
+  remove: {
+    mutate: (id: number) => void;
+    isPending: boolean;
+    isError: boolean;
+    error: unknown;
+  };
+  inactivate: {
+    mutate: (id: number) => void;
+    isPending: boolean;
+    isError: boolean;
+    error: unknown;
+  };
+  onCancel: () => void;
+}
+
+/** Confirmação da exclusão, com o aviso do que ela faz; conta em uso (409) não sai, e o painel oferece inativar. */
+function DeleteAccount({ account, remove, inactivate, onCancel }: DeleteProps) {
+  const inUse = remove.error instanceof ApiError && remove.error.status === 409;
+  const busy = remove.isPending || inactivate.isPending;
+  const error = inactivate.isError
+    ? errorMessage(inactivate.error, "Você não pode alterar essa conta.")
+    : inUse
+      ? account.active
+        ? "Esta conta está em uso (tem lançamentos ou contas fixas) e não pode ser excluída. Inative-a: ela sai dos saldos e das listas de escolha, e o histórico fica guardado."
+        : "Esta conta está em uso (tem lançamentos ou contas fixas) e não pode ser excluída. Ela já está inativa: fora dos saldos e das listas de escolha."
+      : remove.isError
+        ? errorMessage(remove.error, DELETE_FORBIDDEN)
+        : null;
+  return (
+    <>
+      <ConfirmBar
+        message={`Excluir a conta ${account.name}?`}
+        detail="A conta é apagada para sempre e não dá para desfazer. Só é possível excluir conta sem lançamentos e sem contas fixas; metas ligadas a ela ficam sem conta."
+        confirmLabel="Sim, excluir"
+        danger
+        busy={busy}
+        error={error}
+        retryable={!remove.isError || !(remove.error instanceof ApiError) || remove.error.status >= 500}
+        onConfirm={() => remove.mutate(account.id)}
+        onCancel={onCancel}
+      />
+      {inUse && account.active ? (
+        <div className="u8-actions acc-danger">
+          <Button
+            variant="primary"
+            aria-label={`Inativar ${account.name}`}
+            disabled={busy}
+            onClick={() => inactivate.mutate(account.id)}
+          >
+            {inactivate.isPending ? "Gravando…" : "Inativar conta"}
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }
 

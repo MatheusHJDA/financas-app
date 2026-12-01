@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 interface Props {
   /** Pergunta, ex.: "Marcar Luz como paga?". */
   message: string;
+  /** Aviso abaixo da pergunta (ex.: o que a exclusão apaga). */
+  detail?: ReactNode;
   confirmLabel: string;
   busy?: boolean;
   /** Erro do servidor; some o botão de confirmar quando não adianta tentar de novo. */
@@ -23,6 +25,7 @@ interface Props {
  */
 export function ConfirmBar({
   message,
+  detail = null,
   confirmLabel,
   busy = false,
   error = null,
@@ -49,6 +52,7 @@ export function ConfirmBar({
       <p id={id}>
         <strong>{message}</strong>
       </p>
+      {detail ? <p className="u8-confirm__detail">{detail}</p> : null}
       {error ? (
         <p className="u8-err" role="alert">
           {error}

@@ -242,6 +242,13 @@ export function makeServer(me: Me, overrides: Record<string, Handler> = {}) {
       Object.assign(found, await body<Partial<Account>>(req));
       return json(found);
     },
+    "DELETE /accounts/:id": (_req, p) => {
+      const found = state.accounts.find((a) => a.id === Number(p.id));
+      if (!found) return json({ detail: "Conta não encontrada." }, 404);
+      if (!canWriteServer(me, found.owner)) return forbidden();
+      state.accounts = state.accounts.filter((a) => a !== found);
+      return new Response(null, { status: 204 });
+    },
     "GET /transactions": (req) => {
       const q = new URL(req.url).searchParams;
       let items = state.transactions.filter((t) => {

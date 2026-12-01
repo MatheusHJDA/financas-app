@@ -241,6 +241,10 @@
 .u8-confirm p {
   margin: 0;
 }
+.u8-confirm__detail {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
 
 /* Barra de progresso */
 .u8-bar {
