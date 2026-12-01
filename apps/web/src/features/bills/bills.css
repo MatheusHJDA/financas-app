@@ -206,3 +206,7 @@
   text-decoration: underline;
   cursor: pointer;
 }
+.bill-detail__card {
+  margin: 0;
+  font-weight: 600;
+}

@@ -2,9 +2,23 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarRange, Plus, Repeat } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api } from "../../api/client";
-import { Avatar, Button, Card, EmptyState, ErrorState, ListItem, Money, Sheet, Skeleton, SkeletonGroup, StatCard } from "../../ui";
+import {
+  Avatar,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  ListItem,
+  Money,
+  Sheet,
+  Skeleton,
+  SkeletonGroup,
+  StatCard,
+  useHideValues,
+} from "../../ui";
 import { useAllAccounts, useAllCategories } from "../accounts/queries";
 import { OWNER_LABEL, assertOk } from "../accounts/shared";
+import { formatCents } from "../chat/money";
 import { AFTER_FIXED_WRITE, useMonthInstances, useOverview, useRecurringBills } from "./api";
 import { BillFilterBar } from "./BillFilterBar";
 import { NO_FILTER, filterBills, isFiltering, type BillFilterState, type BillStatusFilter } from "./billFilters";
@@ -12,6 +26,7 @@ import { todayInSP } from "./dueStatus";
 import { FixedBillSheet, sheetTitle, type SaveInput, type SheetMode } from "./FixedBillSheet";
 import {
   activeTotalCents,
+  cardBillsEstimateCents,
   formatMonth,
   isEnded,
   sortBills,
@@ -105,6 +120,12 @@ export default function FixedBillsPage() {
 
   const list = useMemo(() => (bills.data ? sortBills(bills.data) : []), [bills.data]);
   const total = bills.data ? activeTotalCents(bills.data) : 0;
+  const cardEstimate = bills.data ? cardBillsEstimateCents(bills.data) : 0;
+  const { hidden } = useHideValues();
+  const cardNote =
+    cardEstimate > 0
+      ? `. Faturas de cartão${hidden ? "" : `: estimativa ${formatCents(cardEstimate)}`}, fora do total`
+      : "";
   const filtering = isFiltering(filter);
   const today = todayInSP();
   const categoryOptions = useMemo(() => {
@@ -177,9 +198,10 @@ export default function FixedBillsPage() {
                 tone="info"
                 cents={total}
                 hint={
-                  filtering
+                  (filtering
                     ? "Inclui as que começam nos próximos meses (todas as contas, sem filtro)"
-                    : "Inclui as que começam nos próximos meses"
+                    : "Inclui as que começam nos próximos meses") +
+                  cardNote
                 }
               />
               <Card title="Cadastradas" icon={Repeat}>

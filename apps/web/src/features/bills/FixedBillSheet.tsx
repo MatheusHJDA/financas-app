@@ -225,6 +225,7 @@ function BillDetail({ bill, accounts, categories, editable, go }: DetailProps) {
   const ended = isEnded(bill);
   const account = bill.account_id == null ? null : (accounts?.find((a) => a.id === bill.account_id) ?? null);
   const category = bill.category_id == null ? null : (categories?.find((c) => c.id === bill.category_id) ?? null);
+  const card = bill.pays_card_account_id == null ? null : (accounts?.find((a) => a.id === bill.pays_card_account_id) ?? null);
   const open = (kind: "edit" | "end" | "reactivate" | "delete") => go({ kind, id: bill.id });
 
   let accountText: ReactNode;
@@ -240,13 +241,17 @@ function BillDetail({ bill, accounts, categories, editable, go }: DetailProps) {
   return (
     <div className="bill-detail">
       <p className="bill-detail__amount">
-        <Money cents={bill.amount_cents} /> <span className="bill-detail__per">por mês</span>
+        <Money cents={bill.amount_cents} />{" "}
+        <span className="bill-detail__per">{bill.pays_card_account_id != null ? "estimativa por mês" : "por mês"}</span>
       </p>
+      {bill.pays_card_account_id != null ? (
+        <p className="bill-detail__card">Fatura do {card ? card.name : "cartão"}</p>
+      ) : null}
       <dl className="bill-dl">
         <Row label="Vencimento">todo dia {bill.due_day}</Row>
         <Row label="Dono">{OWNER_LABEL[bill.owner]}</Row>
         <Row label="Conta bancária">{accountText}</Row>
-        <Row label="Categoria">{categoryText}</Row>
+        {bill.pays_card_account_id != null ? null : <Row label="Categoria">{categoryText}</Row>}
         {bill.payment_method ? <Row label="Forma de pagamento">{bill.payment_method}</Row> : null}
         <Row label="Começa em">{formatMonth(bill.start_month)}</Row>
         {bill.end_month ? <Row label={ended ? "Encerrada em" : "Encerra em"}>{formatMonth(bill.end_month)}</Row> : null}

@@ -1,19 +1,29 @@
 import { useId, useState, type FormEvent } from "react";
 import { useAuth } from "../../auth/AuthProvider";
-import { accountOptionLabel, canWrite, OWNER_LABEL, OWNERS, type Account, type Category, type Owner } from "../accounts/shared";
+import {
+  accountOptionLabel,
+  canWrite,
+  OWNER_LABEL,
+  OWNERS,
+  type Account,
+  type Category,
+  type Owner,
+} from "../accounts/shared";
 import {
   parseForm,
   toCreateBody,
   toPatchBody,
   type FixedBillErrors,
   type FixedBillField,
+  type FixedBillKind,
   type FixedBillValues,
   type RecurringBill,
   type RecurringBillCreate,
   type RecurringBillUpdate,
 } from "./fixedBillForm";
 
-const PAYMENT_SUGGESTIONS = ["Boleto", "Pix", "Cartão", "Débito automático", "Dinheiro"];
+const CARD_PAYMENT = "Cartão";
+const PAYMENT_SUGGESTIONS = ["Boleto", "Pix", CARD_PAYMENT, "Débito automático", "Dinheiro"];
 
 /** Opções da lista; um valor antigo fora dela continua aparecendo para não se perder. */
 function paymentOptions(current: string): string[] {
@@ -88,6 +98,38 @@ export function FixedBillForm({
 
   // Só contas que o usuário movimenta (dono = ele, AMBOS ou admin); o servidor devolve 403 nas outras.
   const movable = accounts.filter((a) => canWrite(me, a.owner));
+  const isCard = values.kind === "card";
+  const cards = movable.filter((a) => a.type === "credit_card");
+  // Conta normal com forma "Cartão": só cartões. Fatura: a conta pagadora nunca é cartão nem empréstimo.
+  const accountChoices = isCard
+    ? movable.filter((a) => a.type !== "credit_card" && a.type !== "loan")
+    : values.paymentMethod === CARD_PAYMENT
+      ? cards
+      : movable;
+  const typeOf = (accountId: string) => accounts.find((a) => String(a.id) === accountId)?.type;
+
+  const chooseAccount = (accountId: string) => {
+    set("accountId", accountId);
+    if (!isCard && typeOf(accountId) === "credit_card") set("paymentMethod", CARD_PAYMENT);
+  };
+  const choosePayment = (payment: string) => {
+    set("paymentMethod", payment);
+    if (payment === CARD_PAYMENT && values.accountId && typeOf(values.accountId) !== "credit_card")
+      set("accountId", "");
+  };
+  const chooseCard = (cardId: string) => {
+    set("cardAccountId", cardId);
+    const due = accounts.find((a) => String(a.id) === cardId)?.due_day;
+    if (due != null) set("dueDay", String(due));
+  };
+  const chooseKind = (kind: FixedBillKind) => {
+    set("kind", kind);
+    if (kind === "card") {
+      set("categoryId", "");
+      if (values.accountId && ["credit_card", "loan"].includes(typeOf(values.accountId) ?? "")) set("accountId", "");
+      if (values.paymentMethod === CARD_PAYMENT) set("paymentMethod", "");
+    }
+  };
   // A conta ORIGINAL (de quem o usuário não movimenta) continua escolhível mesmo depois de trocar no seletor.
   const originalAccount = bill?.account_id != null ? String(bill.account_id) : "";
   const currentAccountHidden = originalAccount !== "" && !movable.some((a) => String(a.id) === originalAccount);
@@ -104,6 +146,39 @@ export function FixedBillForm({
       aria-label={editing ? `Editar conta fixa ${bill.name}` : "Nova conta fixa"}
     >
       <div className="u8-field">
+        <label htmlFor={id("kind")}>Tipo</label>
+        <select id={id("kind")} value={values.kind} onChange={(e) => chooseKind(e.target.value as FixedBillKind)}>
+          <option value="normal">Conta normal</option>
+          <option value="card">Fatura de cartão</option>
+        </select>
+        {isCard ? (
+          <p className="muted u8-small" style={{ margin: 0 }}>
+            Pagar a fatura vira transferência para o cartão, não gasto: as assinaturas no cartão já contam como gasto.
+          </p>
+        ) : null}
+      </div>
+
+      {isCard ? (
+        <div className="u8-field">
+          <label htmlFor={id("card")}>Cartão</label>
+          <select
+            id={id("card")}
+            value={values.cardAccountId}
+            onChange={(e) => chooseCard(e.target.value)}
+            {...a11y("cardAccountId")}
+          >
+            <option value="">Escolha o cartão</option>
+            {cards.map((a) => (
+              <option key={a.id} value={a.id}>
+                {accountOptionLabel(a)}
+              </option>
+            ))}
+          </select>
+          {err("cardAccountId")}
+        </div>
+      ) : null}
+
+      <div className="u8-field">
         <label htmlFor={id("name")}>Nome da conta fixa</label>
         <input
           id={id("name")}
@@ -116,7 +191,7 @@ export function FixedBillForm({
       </div>
 
       <div className="u8-field">
-        <label htmlFor={id("amount")}>Valor mensal (R$)</label>
+        <label htmlFor={id("amount")}>{isCard ? "Valor estimado da fatura (R$)" : "Valor mensal (R$)"}</label>
         <input
           id={id("amount")}
           inputMode="decimal"
@@ -147,11 +222,11 @@ export function FixedBillForm({
       </div>
 
       <div className="u8-field">
-        <label htmlFor={id("account")}>Conta bancária (de onde sai o pagamento)</label>
-        <select id={id("account")} value={values.accountId} onChange={(e) => set("accountId", e.target.value)}>
+        <label htmlFor={id("account")}>{isCard ? "Paga pela conta" : "Conta bancária (de onde sai o pagamento)"}</label>
+        <select id={id("account")} value={values.accountId} onChange={(e) => chooseAccount(e.target.value)}>
           <option value="">Sem conta bancária</option>
           {currentAccountHidden ? <option value={originalAccount}>Manter a conta atual</option> : null}
-          {movable.map((a) => (
+          {accountChoices.map((a) => (
             <option key={a.id} value={a.id}>
               {accountOptionLabel(a)}
             </option>
@@ -164,25 +239,27 @@ export function FixedBillForm({
         ) : null}
       </div>
 
-      <div className="u8-field">
-        <label htmlFor={id("category")}>Categoria</label>
-        <select id={id("category")} value={values.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
-          <option value="">Sem categoria</option>
-          {currentCategoryHidden ? <option value={originalCategory}>Manter a categoria atual</option> : null}
-          {expense.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {isCard ? null : (
+        <div className="u8-field">
+          <label htmlFor={id("category")}>Categoria</label>
+          <select id={id("category")} value={values.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
+            <option value="">Sem categoria</option>
+            {currentCategoryHidden ? <option value={originalCategory}>Manter a categoria atual</option> : null}
+            {expense.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="u8-field">
         <label htmlFor={id("payment")}>Forma de pagamento (opcional)</label>
         <select
           id={id("payment")}
           value={values.paymentMethod}
-          onChange={(e) => set("paymentMethod", e.target.value)}
+          onChange={(e) => choosePayment(e.target.value)}
           {...a11y("paymentMethod")}
         >
           <option value="">Sem forma de pagamento</option>

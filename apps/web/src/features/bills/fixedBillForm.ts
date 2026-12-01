@@ -8,7 +8,13 @@ export type RecurringBill = components["schemas"]["RecurringBill"];
 export type RecurringBillCreate = components["schemas"]["RecurringBillCreate"];
 export type RecurringBillUpdate = components["schemas"]["RecurringBillUpdate"];
 
+/** "normal" = conta que vira despesa; "card" = fatura de cartão (pagar vira transferência). */
+export type FixedBillKind = "normal" | "card";
+
 export interface FixedBillValues {
+  kind: FixedBillKind;
+  /** Fatura: o cartão cuja fatura esta conta paga. */
+  cardAccountId: string;
   name: string;
   amount: string;
   dueDay: string;
@@ -64,16 +70,26 @@ export function sortBills(bills: RecurringBill[]): RecurringBill[] {
   return [...bills].sort((a, b) => a.due_day - b.due_day || a.name.localeCompare(b.name, "pt-BR"));
 }
 
+export const isCardBill = (bill: RecurringBill): boolean => bill.pays_card_account_id != null;
+
 /** Compromisso mensal: contas fixas não encerradas, inclusive as que começam nos próximos meses
- * (elas aparecem marcadas com "começa em"). Centavos, soma de inteiros. */
+ * (elas aparecem marcadas com "começa em"). Centavos, soma de inteiros. Faturas de cartão ficam
+ * de fora: as assinaturas delas já estão na soma (senão contaria em dobro). */
 export function activeTotalCents(bills: RecurringBill[], now: Date = new Date()): number {
-  return bills.filter((b) => !isEnded(b, now)).reduce((sum, b) => sum + b.amount_cents, 0);
+  return bills.filter((b) => !isEnded(b, now) && !isCardBill(b)).reduce((sum, b) => sum + b.amount_cents, 0);
+}
+
+/** Soma das estimativas das faturas de cartão não encerradas (mostrada à parte do total). */
+export function cardBillsEstimateCents(bills: RecurringBill[], now: Date = new Date()): number {
+  return bills.filter((b) => !isEnded(b, now) && isCardBill(b)).reduce((sum, b) => sum + b.amount_cents, 0);
 }
 
 const idText = (id: number | null | undefined) => (id == null ? "" : String(id));
 
 export function billToForm(bill: RecurringBill): FixedBillValues {
   return {
+    kind: isCardBill(bill) ? "card" : "normal",
+    cardAccountId: idText(bill.pays_card_account_id),
     name: bill.name,
     amount: centsToInput(bill.amount_cents),
     dueDay: String(bill.due_day),
@@ -87,6 +103,8 @@ export function billToForm(bill: RecurringBill): FixedBillValues {
 
 export function emptyFixedBillForm(owner: Owner, now: Date = new Date()): FixedBillValues {
   return {
+    kind: "normal",
+    cardAccountId: "",
     name: "",
     amount: "",
     dueDay: "",
@@ -114,9 +132,13 @@ export interface Parsed {
   payment_method: string | null;
   owner: Owner;
   start_month: string | null;
+  pays_card_account_id: number | null;
 }
 
-export function parseForm(values: FixedBillValues, requireStart: boolean): { parsed: Parsed } | { errors: FixedBillErrors } {
+export function parseForm(
+  values: FixedBillValues,
+  requireStart: boolean,
+): { parsed: Parsed } | { errors: FixedBillErrors } {
   const errors: FixedBillErrors = {};
   const name = values.name.trim();
   if (!name) errors.name = "Informe o nome da conta.";
@@ -131,6 +153,9 @@ export function parseForm(values: FixedBillValues, requireStart: boolean): { par
   const payment = values.paymentMethod.trim();
   if (payment.length > PAYMENT_MAX) errors.paymentMethod = `Use até ${PAYMENT_MAX} caracteres.`;
 
+  const card = values.kind === "card";
+  if (card && !values.cardAccountId) errors.cardAccountId = "Escolha o cartão da fatura.";
+
   let start: string | null = null;
   if (requireStart) {
     start = monthToFirstDay(values.startMonth);
@@ -144,10 +169,11 @@ export function parseForm(values: FixedBillValues, requireStart: boolean): { par
       amount_cents: cents,
       due_day: dueDay,
       account_id: values.accountId ? Number(values.accountId) : null,
-      category_id: values.categoryId ? Number(values.categoryId) : null,
+      category_id: !card && values.categoryId ? Number(values.categoryId) : null,
       payment_method: payment || null,
       owner: values.owner,
       start_month: start,
+      pays_card_account_id: card ? Number(values.cardAccountId) : null,
     },
   };
 }
@@ -164,6 +190,7 @@ export function toCreateBody(p: Parsed): RecurringBillCreate {
   if (p.account_id !== null) body.account_id = p.account_id;
   if (p.category_id !== null) body.category_id = p.category_id;
   if (p.payment_method !== null) body.payment_method = p.payment_method;
+  if (p.pays_card_account_id !== null) body.pays_card_account_id = p.pays_card_account_id;
   return body;
 }
 
@@ -178,5 +205,7 @@ export function toPatchBody(bill: RecurringBill, p: Parsed): RecurringBillUpdate
   if (p.payment_method !== (bill.payment_method?.trim() || null)) patch.payment_method = p.payment_method;
   if (p.owner !== bill.owner) patch.owner = p.owner;
   if (p.start_month !== null && p.start_month !== bill.start_month) patch.start_month = p.start_month;
+  if (p.pays_card_account_id !== (bill.pays_card_account_id ?? null))
+    patch.pays_card_account_id = p.pays_card_account_id;
   return patch;
 }

@@ -377,6 +377,89 @@ describe("nova conta fixa", () => {
   });
 });
 
+describe("fatura de cartão", () => {
+  async function newForm(me = RUTH, opts: Options = {}) {
+    const server = makeBillsServer(me, opts);
+    // O cartão da Ruth (id 4) vence dia 12.
+    server.state.accounts = server.state.accounts.map((a) => (a.id === 4 ? { ...a, due_day: 12 } : a));
+    renderApp(<FixedBillsPage />);
+    await waitFor(() => expect(rowButton("Condomínio")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Nova conta fixa" }));
+    const form = await screen.findByRole("form", { name: "Nova conta fixa" });
+    await waitFor(() => expect(within(form).getAllByRole("option", { name: /Nubank Ruth/ }).length).toBeGreaterThan(0));
+    return { ...server, form };
+  }
+  const optionNames = (select: HTMLElement) => within(select).getAllByRole("option").map((o) => o.textContent ?? "");
+
+  it("Fatura de cartão: Cartão só com cartões, conta pagadora sem cartão, sem categoria; grava pays_card_account_id", async () => {
+    const { calls, form } = await newForm();
+    type(field(form, "Tipo"), "card");
+    expect(optionNames(field(form, "Cartão")).some((n) => n.includes("Cartão Nubank"))).toBe(true);
+    expect(optionNames(field(form, "Cartão")).some((n) => n.includes("Nubank Ruth") && !n.includes("Cartão"))).toBe(false);
+    expect(optionNames(field(form, "Paga pela conta")).some((n) => n.includes("Cartão Nubank"))).toBe(false);
+    expect(within(form).queryByLabelText("Categoria")).toBeNull();
+    type(field(form, "Nome da conta fixa"), "Fatura Nubank");
+    type(field(form, "Valor estimado da fatura (R$)"), "300,00");
+    type(field(form, "Cartão"), "4");
+    type(field(form, "Paga pela conta"), "1");
+    fireEvent.click(within(form).getByRole("button", { name: "Criar conta fixa" }));
+    await waitFor(() => expect(writes(calls)).toEqual(["POST /recurring-bills"]));
+    expect(await bodyOf(calls, "POST /recurring-bills")).toEqual({
+      owner: "RUTH",
+      name: "Fatura Nubank",
+      amount_cents: 30000,
+      due_day: 12,
+      start_month: `${currentMonth()}-01`,
+      account_id: 1,
+      pays_card_account_id: 4,
+    });
+  });
+
+  it("ao escolher o cartão, o vencimento vem do dia de vencimento dele", async () => {
+    const { form } = await newForm();
+    type(field(form, "Tipo"), "card");
+    type(field(form, "Cartão"), "4");
+    expect(field(form, "Dia do vencimento (1 a 31)").value).toBe("12");
+  });
+
+  it("conta normal: forma 'Cartão' mostra só cartões; escolher um cartão preenche 'Cartão'", async () => {
+    const { form } = await newForm();
+    const account = () => field(form, "Conta bancária (de onde sai o pagamento)");
+    type(account(), "4");
+    expect(field(form, "Forma de pagamento (opcional)").value).toBe("Cartão");
+    type(field(form, "Forma de pagamento (opcional)"), "Pix");
+    type(account(), "1");
+    type(field(form, "Forma de pagamento (opcional)"), "Cartão");
+    expect(account().value).toBe("");
+    expect(optionNames(account()).some((n) => n.includes("Nubank Ruth") && !n.includes("Cartão"))).toBe(false);
+    expect(optionNames(account()).some((n) => n.includes("Cartão Nubank"))).toBe(true);
+  });
+
+  it("Total mensal não soma faturas; elas aparecem à parte como estimativa", async () => {
+    const fatura = {
+      ...FIXED_BILLS[0],
+      id: 50,
+      name: "Fatura Nubank",
+      amount_cents: 30_000,
+      account_id: 1,
+      category_id: null,
+      payment_method: "Pix",
+      pays_card_account_id: 4,
+    };
+    await openAs(MATHEUS, { bills: [...FIXED_BILLS, fatura] });
+    const total = screen.getByRole("group", { name: "Total mensal" });
+    expect(within(total).getByText("R$ 469,90")).toBeTruthy();
+    expect(within(total).getByText(/Faturas de cartão: estimativa R\$ 300,00/)).toBeTruthy();
+  });
+
+  it("o detalhe da fatura mostra o cartão", async () => {
+    const fatura = { ...FIXED_BILLS[0], id: 50, name: "Fatura Nubank", account_id: 1, category_id: null, pays_card_account_id: 4 };
+    await openAs(MATHEUS, { bills: [...FIXED_BILLS, fatura] });
+    openRow("Fatura Nubank");
+    expect(await dialog().findByText("Fatura do Cartão Nubank")).toBeTruthy();
+  });
+});
+
 describe("contas a pagar", () => {
   const payRegion = () => within(screen.getByRole("region", { name: "Contas a pagar" }));
   const payRow = (name: string) => payRegion().getByText(name).closest("li") as HTMLElement;
