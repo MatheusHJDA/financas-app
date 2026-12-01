@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from finance_api.cards.service import (
     CardSettlement,
+    delete_differences,
     is_card,
     pays_card,
     settle_card_payment,
@@ -166,7 +167,15 @@ def create_transaction(
     paying_card = data.kind == "transfer" and is_card(db, data.to_account_id)
     if paying_card:
         # pagar a fatura pode lançar a diferença no cartão: exige poder mexer nele (antes de gravar)
-        ensure_can_move(user, db.get(Account, data.to_account_id))
+        card_account = db.get(Account, data.to_account_id)
+        assert card_account is not None  # validate() conferiu
+        ensure_can_move(user, card_account)
+        # antes do início do cartão o saldo ignora o pagamento: a diferença sumiria sem aviso
+        if data.date < card_account.initial_balance_date:
+            raise _unprocessable(
+                f"A data do pagamento é anterior ao início do {card_account.name} "
+                f"({card_account.initial_balance_date:%d/%m/%Y})."
+            )
     duplicates = find_possible_duplicates(
         db,
         account_id=data.account_id,
@@ -256,11 +265,18 @@ def update_transaction(
     ensure_can_move(user, account)
 
     before = snapshot(tx)
+    # Pagamento de fatura que deixa de ser transferência para o mesmo cartão: a diferença que ele
+    # criou e a fatura que ele pagou deixam de valer (senão sobra gasto fantasma ou conta em dobro).
+    was_card_payment = tx.kind == "transfer" and is_card(db, tx.to_account_id)
+    stays = data.kind == "transfer" and data.to_account_id == tx.to_account_id
     # Receita/transferência não paga conta — exceto a transferência que paga a fatura do cartão.
     keeps_invoice = data.kind == "transfer" and pays_card(
         db, tx.bill_instance_id, data.to_account_id
     )
-    if data.kind != "expense" and not keeps_invoice:
+    if was_card_payment and not stays:
+        delete_differences(db, user, tx)
+        release_bill_instance(db, user, tx)
+    elif data.kind != "expense" and not keeps_invoice:
         release_bill_instance(db, user, tx)
     resplit = data.kind == "expense" and (
         data.amount_cents != tx.amount_cents or data.date != tx.date

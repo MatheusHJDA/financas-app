@@ -198,3 +198,86 @@ def test_sem_categoria_outros_a_diferenca_fica_sem_categoria(client, db, world) 
     _transfer(client, world, 1000)
     (diff,) = _diffs(db)
     assert diff.category_id is None
+
+
+# --- Correções da revisão final -------------------------------------------------------------
+
+
+def test_trocar_destino_apaga_a_diferenca(client, db, world, make_account) -> None:
+    (inst,) = _fatura(db, world, dt.date(2026, 12, 10))
+    tx_id = _transfer(client, world, 50000).json()["id"]
+    poupanca = make_account("Poupança", type="savings", owner="AMBOS")
+    assert (
+        client.patch(f"/api/transactions/{tx_id}", json={"to_account_id": poupanca.id}).status_code
+        == 200
+    )
+    db.expire_all()
+    assert _diffs(db) == []
+    assert db.get(BillInstance, inst.id).status == "open"
+
+
+def test_trocar_para_despesa_solta_a_fatura_e_apaga_a_diferenca(client, db, world) -> None:
+    (inst,) = _fatura(db, world, dt.date(2026, 12, 10))
+    tx_id = _transfer(client, world, 50000).json()["id"]
+    resp = client.patch(
+        f"/api/transactions/{tx_id}",
+        json={"kind": "expense", "to_account_id": None, "category_id": world["outros"].id},
+    )
+    assert resp.status_code == 200, resp.text
+    db.expire_all()
+    assert _diffs(db) == []
+    assert db.get(BillInstance, inst.id).status == "open"
+
+
+def test_fatura_paga_guarda_o_valor_pago(client, db, world) -> None:
+    (inst,) = _fatura(db, world, dt.date(2026, 12, 10))
+    _transfer(client, world, 47000)
+    db.expire_all()
+    assert db.get(BillInstance, inst.id).amount_cents == 47000
+
+
+def test_pagamento_antes_do_inicio_do_cartao_e_recusado(client, db, world) -> None:
+    world["cartao"].initial_balance_date = dt.date(2026, 12, 1)
+    db.flush()
+    body = {
+        "kind": "transfer",
+        "amount_cents": 1000,
+        "date": "2026-11-30",
+        "description": "Fatura",
+        "account_id": world["corrente"].id,
+        "to_account_id": world["cartao"].id,
+        "owner": "AMBOS",
+    }
+    resp = client.post("/api/transactions", json=body)
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == (
+        "A data do pagamento é anterior ao início do Cartão Nubank (01/12/2026)."
+    )
+
+
+def test_fatura_indicada_que_ja_nao_esta_aberta_da_409(db, users, world) -> None:
+    from fastapi import HTTPException
+
+    from finance_api.cards.service import settle_card_payment
+
+    (inst,) = _fatura(db, world, dt.date(2026, 12, 10))
+    inst.status = "paid"
+    db.flush()
+    transfer = Transaction(
+        kind="transfer",
+        amount_cents=1000,
+        date=D,
+        description="Fatura",
+        account_id=world["corrente"].id,
+        to_account_id=world["cartao"].id,
+        owner="AMBOS",
+        created_by=users["matheus"].id,
+        source="manual",
+    )
+    db.add(transfer)
+    db.flush()
+    with pytest.raises(HTTPException) as exc:
+        settle_card_payment(
+            db, users["matheus"], transfer, bill_instance_id=inst.id, difference_category_id=None
+        )
+    assert exc.value.status_code == 409

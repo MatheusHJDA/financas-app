@@ -22,6 +22,7 @@ from finance_api.db.models import Account, BillInstance, RecurringBill, User
 from finance_api.db.session import get_sessionmaker
 
 PAYER_ACCOUNT = "Nubank (Matheus)"
+CARDS_START = date(2026, 12, 1)  # saldo inicial 0 nesta data (spec), mesmo rodando depois
 
 
 @dataclass(frozen=True)
@@ -118,7 +119,7 @@ class _Run:
             name=spec.name,
             type="credit_card",
             initial_balance_cents=0,
-            initial_balance_date=self.today,
+            initial_balance_date=CARDS_START,
             closing_day=spec.closing_day,
             due_day=spec.due_day,
         )

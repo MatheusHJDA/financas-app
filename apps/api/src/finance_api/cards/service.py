@@ -13,6 +13,7 @@ fatura, do chat ou do Lançar à mão:
 import datetime as dt
 from dataclasses import dataclass
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -55,7 +56,12 @@ def _open_invoice(
     db: Session, card_id: int, on: dt.date, bill_instance_id: int | None
 ) -> BillInstance | None:
     if bill_instance_id is not None:
-        return db.get(BillInstance, bill_instance_id, with_for_update=True)
+        # populate_existing: quem chamou já carregou a instância; a trava precisa reler a linha,
+        # senão dois "Pagar fatura" ao mesmo tempo passam os dois (e o dinheiro sai duas vezes).
+        inst = db.get(BillInstance, bill_instance_id, with_for_update=True, populate_existing=True)
+        if inst is None or inst.status != "open":
+            raise HTTPException(409, "Esta fatura já foi paga.")
+        return inst
     return db.scalar(
         select(BillInstance)
         .join(RecurringBill, RecurringBill.id == BillInstance.recurring_bill_id)
@@ -67,6 +73,7 @@ def _open_invoice(
         .order_by(BillInstance.due_date, BillInstance.id)
         .limit(1)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
 
@@ -88,9 +95,14 @@ def settle_card_payment(
 
     inst = _open_invoice(db, card.id, transfer.date, bill_instance_id)
     if inst is not None and inst.status == "open":
-        before = {"status": inst.status, "paid_transaction_id": inst.paid_transaction_id}
+        before = {
+            "status": inst.status,
+            "paid_transaction_id": inst.paid_transaction_id,
+            "amount_cents": inst.amount_cents,
+        }
         inst.status = "paid"
         inst.paid_transaction_id = transfer.id
+        inst.amount_cents = transfer.amount_cents  # o valor pago, não a estimativa
         transfer.bill_instance_id = inst.id
         db.flush()
         record_audit(
@@ -100,7 +112,11 @@ def settle_card_payment(
             entity_id=inst.id,
             action="update",
             before=before,
-            after={"status": "paid", "paid_transaction_id": transfer.id},
+            after={
+                "status": "paid",
+                "paid_transaction_id": transfer.id,
+                "amount_cents": transfer.amount_cents,
+            },
         )
         result.paid_instance_id = inst.id
 

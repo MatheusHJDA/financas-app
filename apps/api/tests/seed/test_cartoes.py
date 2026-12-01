@@ -151,3 +151,8 @@ def test_conta_fixa_ausente_e_avisada_sem_quebrar(db, world) -> None:
     lines = cartoes.run(db, apply=True, today=TODAY)
     assert any("Spotify" in line and "não encontrada" in line for line in lines)
     assert _bill(db, "Apple").account_id == _card(db, "Cartão Nubank").id
+
+
+def test_inicio_dos_cartoes_e_01_12_mesmo_rodando_depois(db, world) -> None:
+    cartoes.run(db, apply=True, today=date(2026, 12, 5))
+    assert _card(db, "Cartão Nubank").initial_balance_date == date(2026, 12, 1)
