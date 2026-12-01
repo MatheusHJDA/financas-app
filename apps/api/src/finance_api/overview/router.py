@@ -59,6 +59,7 @@ class BillInstanceOut(BaseModel):
     status: Literal["open", "paid", "prepaid"]
     paid_transaction_id: int | None = None
     debt_id: int | None = None  # empréstimo dono da conta, se houver
+    pays_card_account_id: int | None = None  # fatura de cartão, se for
 
 
 class Overview(BaseModel):
@@ -101,6 +102,7 @@ def _bill_out(bill: BillInstance, recurring: RecurringBill) -> BillInstanceOut:
         status=bill.status,
         paid_transaction_id=bill.paid_transaction_id,
         debt_id=recurring.debt_id,
+        pays_card_account_id=recurring.pays_card_account_id,
     )
 
 

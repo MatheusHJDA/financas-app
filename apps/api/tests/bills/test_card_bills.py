@@ -245,3 +245,37 @@ def test_relatorio_do_mes_ignora_fatura(client_as, users, db, account, card) -> 
     bills = client.get("/api/reports/month?month=2026-12").json()["bills"]
     assert bills["paid_cents"] == 12000
     assert bills["total_count"] == 1
+
+
+def test_overview_traz_o_cartao_da_fatura_nas_contas_a_pagar(
+    client_as, users, db, account, card
+) -> None:
+    """Contas a pagar (/overview) precisa do cartão para a tela mostrar "Pagar fatura"."""
+    from finance_api.bills.service import today_sp
+    from finance_api.db.models import BillInstance, RecurringBill
+
+    today = today_sp()
+    bill = RecurringBill(
+        owner="AMBOS",
+        name="Fatura Nubank",
+        amount_cents=12000,
+        due_day=today.day,
+        start_month=today.replace(day=1),
+        account_id=account.id,
+        pays_card_account_id=card.id,
+    )
+    db.add(bill)
+    db.flush()
+    db.add(
+        BillInstance(
+            recurring_bill_id=bill.id,
+            month=today.replace(day=1),
+            due_date=today,
+            amount_cents=12000,
+        )
+    )
+    db.flush()
+    overview = client_as(users["matheus"]).get("/api/overview").json()
+    bills = overview["upcoming_bills"] + overview["overdue_bills"]
+    (mine,) = [b for b in bills if b["recurring_bill_id"] == bill.id]
+    assert mine["pays_card_account_id"] == card.id
