@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { api } from "../../api/client";
+import { formatCents } from "./money";
 import type { Draft, IngestResult, Proposal, Transaction } from "./types";
 
 /** Estado de um cartão na tela (o servidor só sabe pending/confirmed/discarded). */
@@ -48,6 +49,9 @@ export function serverWarnings(response: Response): string | null {
   if (dup) parts.push(`Já existe? Parece com o lançamento nº ${dup.split(",").join(", nº ")}.`);
   const rule = response.headers.get("X-Plan-Rule-Warning");
   if (rule) parts.push(`Regra do plano: ${rule}`);
+  if (response.headers.get("X-Card-Bill-Paid")) parts.push("Fatura do cartão marcada como paga.");
+  const difference = Number(response.headers.get("X-Card-Difference-Cents") ?? 0);
+  if (difference > 0) parts.push(`Diferença de ${formatCents(difference)} lançada como Outras compras no cartão.`);
   return parts.length > 0 ? parts.join(" ") : null;
 }
 

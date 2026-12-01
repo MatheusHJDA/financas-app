@@ -8,6 +8,7 @@ import { ConfirmBar } from "../accounts/ConfirmBar";
 import { ApiError, OWNER_LABEL, assertOk, canWrite, errorMessage, type BillInstance } from "../accounts/shared";
 import { formatDate } from "../chat/dates";
 import { AFTER_PAID } from "./api";
+import { CardBillPay } from "./CardBillPay";
 import { LoanBillPay } from "./LoanBillPay";
 import { dueBadge, type DueBadge } from "./dueStatus";
 import "../accounts/ui.css";
@@ -46,8 +47,8 @@ export function PayableBills({ upcoming, overdue }: Props) {
   const ask = (bill: BillInstance) => {
     pay.reset();
     setNotice("");
-    // Parcela de empréstimo: valor e conta vêm do formulário de revisar pagamento.
-    if (bill.debt_id != null) setPaying(bill);
+    // Parcela de empréstimo e fatura de cartão: valor e conta vêm de um formulário próprio.
+    if (bill.debt_id != null || bill.pays_card_account_id != null) setPaying(bill);
     else setConfirming(bill);
   };
   const close = () => {
@@ -93,6 +94,16 @@ export function PayableBills({ upcoming, overdue }: Props) {
 
       {paying && paying.debt_id != null ? (
         <LoanBillPay debtId={paying.debt_id} billInstanceId={paying.id} onClose={() => setPaying(null)} />
+      ) : null}
+      {paying && paying.pays_card_account_id != null ? (
+        <CardBillPay
+          bill={paying}
+          onClose={() => setPaying(null)}
+          onDone={(message) => {
+            setPaying(null);
+            setNotice(message);
+          }}
+        />
       ) : null}
 
       <Sheet open={confirming !== null} title="Marcar como paga" onClose={close}>
@@ -154,7 +165,7 @@ function PayableRow({
       />
       {bill.status === "prepaid" ? null : editable ? (
         <Button variant="secondary" icon={Check} aria-describedby={nameId} onClick={onAsk}>
-          {bill.debt_id != null ? "Pagar parcela" : "Marcar como paga"}
+          {bill.debt_id != null ? "Pagar parcela" : bill.pays_card_account_id != null ? "Pagar fatura" : "Marcar como paga"}
         </Button>
       ) : null}
     </li>

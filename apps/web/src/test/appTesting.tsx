@@ -351,9 +351,10 @@ export const searchOf = (calls: Call[], key: string) => new URL(calls.filter((c)
 
 export function renderApp(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <AuthProvider>{ui}</AuthProvider>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }

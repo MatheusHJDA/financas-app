@@ -210,3 +210,42 @@
   margin: 0;
   font-weight: 600;
 }
+
+/* Pagar fatura: resumo em linhas (lançado, pago, diferença) */
+.card-review {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.card-review__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.card-review__row dt {
+  color: var(--color-muted);
+}
+.card-review__row dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.card-review__total {
+  font-size: var(--text-lg);
+}
+.card-review__row--diff dt,
+.card-review__row--diff dd {
+  color: var(--color-danger);
+}
+.card-review__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
