@@ -2,7 +2,20 @@
 
 > Mantido pelo lead. Workers leem; não editam (exceto quando o brief mandar).
 
-## RETOMAR AQUI (01/12/2026, tarde) — cartão de crédito pronto no PC (branch `cartao-de-credito`); Matheus testando
+## RETOMAR AQUI (01/12/2026, ~16:50) — cartão de crédito no ar na VPS; falta `seed.cartoes --apply` na VPS
+**Feito:** testes de prompt injection no PC com a IA real (gpt-6.1-terra) e os dados do PC, tudo em rollback
+(contagens iguais antes/depois): texto colado com ordem, `</envio>` para fechar o delimitador, pedido de vazar
+instruções/segredos, PDF de extrato e foto de cupom com instrução escondida → a IA ignorou e avisou em todos; Ruth
+pagando fatura do Santander → confirmação barrada 403; IA falsa "totalmente enganada" (transferência do Inter, gasto no
+Dinheiro/Sicredi, dono MATHEUS) → as 5 confirmações barradas 403. Script fora do git (scratchpad da sessão).
+Matheus aprovou os testes manuais → `cartao-de-credito` juntado no `master` (`52efcf8`, push). VPS: backup
+`~/backups/financas-20261201-164633.dump`, `git pull`, `up -d --build`, alembic `0005_cartao_fatura (head)`, health
+200. `seed.cartoes` em dry-run na VPS = mesma saída do PC (3 cartões, 12 assinaturas religadas, Fatura Nubank
+R$ 486,07, Fatura Sicredi R$ 414,13, duplicada excluída, Santander vira fatura).
+**Próximo:** Matheus confere o dry-run → `docker compose -f infra/docker-compose.yml -f infra/docker-compose.vps.yml
+--env-file .env exec api python -m finance_api.seed.cartoes --apply` na VPS; depois parar a api do PC.
+
+## (anterior) 01/12/2026, tarde — cartão de crédito pronto no PC (branch `cartao-de-credito`); Matheus testando
 **Pedido:** contas fixas cobradas no cartão + pagamento da fatura = gasto em dobro. Caminho A aprovado: spec
 `docs/superpowers/specs/2026-12-01-cartao-de-credito-design.md`, plano `docs/superpowers/plans/2026-12-01-cartao-de-credito.md`.
 **Feito (commits `8623c63`..`25f3d88`, sem merge):** migração 0005 (`recurring_bills.pays_card_account_id`,
