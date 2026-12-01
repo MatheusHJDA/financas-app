@@ -2,7 +2,7 @@
 
 > Mantido pelo lead. Workers leem; não editam (exceto quando o brief mandar).
 
-## RETOMAR AQUI (01/12/2026) — correções de 01/12 prontas no branch `correcoes-dezembro`; aguardando revisão do Matheus
+## RETOMAR AQUI (01/12/2026) — correções de 01/12 aprovadas e no ar
 **Pedido:** `docs/referencia/correcoes/correcoes-pendentes.txt` (2 itens) — fluxo: backup da VPS → PC → corrigir no
 PC → Matheus revisa → só então subir na VPS.
 **Feito em 01/12:**
@@ -23,8 +23,11 @@ Verificação: ruff ok, pytest 649, web 525 (lint/tsc/build ok), bundle 92,5 kB,
 Achado: a porta 55432 do `testdb` caiu numa faixa reservada pelo Windows (`netsh int ipv4 show excludedportrange
 protocol=tcp`: 55391–55490) — o `check` falha ao subir o `financas-pgtest`. Contorno usado: Postgres de teste em
 outra porta + `TEST_DATABASE_ADMIN_URL`. (Reiniciar o Windows/`winnat` costuma liberar.)
-**Próximo:** Matheus revisa (localhost:8010) → aprovado: merge no `master`, push, na VPS backup + `git pull` +
-`up -d --build` (deploy-vps seção 7). Item 7 do checklist de 19/11 (trocar PINs) segue aberto.
+**No ar em 01/12 ~13:05:** Matheus revisou e aprovou no PC (exclusão e janela de dívidas ok). Merge rápido no
+`master` (`dcb7d96`, enviado ao GitHub); na VPS backup antes `~/backups/financas-20261201-130330.dump`, `git pull`,
+`up -d --build`; alembic 0004 head, log limpo, `app.precei.com` 200 servindo os mesmos arquivos revisados no PC.
+App do PC parado de novo (`docker stop` api/db; o banco do PC guarda os dados da VPS de 01/12 12:24).
+**Próximo:** item 7 do checklist de 19/11 (Matheus trocar os PINs fáceis) segue aberto.
 
 ## RETOMAR AQUI (19/11/2026, ~12:15) — PIN fácil bloqueado; falta o Matheus trocar os PINs
 **Situação:** `https://app.precei.com` é o app oficial desde o corte de 19/11 00:43. Login em duas etapas ligado
