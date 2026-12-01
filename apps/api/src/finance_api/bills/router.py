@@ -74,6 +74,27 @@ def _check_refs(
         raise HTTPException(422, "Categoria inexistente.")
 
 
+_CARD_TARGET = "A fatura precisa apontar para um cartão de crédito."
+_CARD_ORIGIN = "A fatura é paga por uma conta corrente, poupança ou dinheiro."
+_CARD_NO_CATEGORY = "A fatura não tem categoria (o pagamento é uma transferência)."
+
+
+def _check_card_bill(
+    db: DbSession, pays_card_account_id: int | None, account_id: int | None, category_id: int | None
+) -> None:
+    """Fatura de cartão: destino é cartão, origem não é cartão/empréstimo, sem categoria."""
+    if pays_card_account_id is None:
+        return
+    card = db.get(Account, pays_card_account_id)
+    if card is None or card.type != "credit_card":
+        raise HTTPException(422, _CARD_TARGET)
+    origin = db.get(Account, account_id) if account_id is not None else None
+    if origin is not None and origin.type in ("credit_card", "loan"):
+        raise HTTPException(422, _CARD_ORIGIN)
+    if category_id is not None:
+        raise HTTPException(422, _CARD_NO_CATEGORY)
+
+
 def _check_months(start: date, end: date | None) -> None:
     if end is not None and end < start:
         raise HTTPException(422, "end_month não pode ser anterior a start_month.")
@@ -91,6 +112,7 @@ def _instance_out(inst: BillInstance, bill: RecurringBill) -> BillInstanceOut:
         status=inst.status,
         paid_transaction_id=inst.paid_transaction_id,
         debt_id=bill.debt_id,
+        pays_card_account_id=bill.pays_card_account_id,
     )
 
 
@@ -112,6 +134,7 @@ def create_recurring_bill(body: RecurringBillCreate, db: DbSession, user: User) 
     end = first_of_month(body.end_month) if body.end_month else None
     _check_months(start, end)
     _check_refs(db, body.account_id, body.category_id, user)
+    _check_card_bill(db, body.pays_card_account_id, body.account_id, body.category_id)
     bill = RecurringBill(
         **body.model_dump(exclude={"start_month", "end_month", "owner"}),
         owner=body.owner.value,
@@ -159,6 +182,12 @@ def update_recurring_bill(
         data["end_month"] = first_of_month(data["end_month"])
     _check_months(data.get("start_month", bill.start_month), data.get("end_month", bill.end_month))
     _check_refs(db, data.get("account_id"), data.get("category_id"), user)
+    _check_card_bill(
+        db,
+        data.get("pays_card_account_id", bill.pays_card_account_id),
+        data.get("account_id", bill.account_id),
+        data.get("category_id", bill.category_id),
+    )
     for key, value in data.items():
         setattr(bill, key, value)
     db.flush()

@@ -291,6 +291,10 @@ class RecurringBill(Base):
     payment_method: Mapped[str | None] = mapped_column(String(40))
     # Conta fixa gerida por uma dívida (parcelas): o gerador mensal a ignora.
     debt_id: Mapped[int | None] = _fk("debts.id", ondelete="RESTRICT", nullable=True)
+    # Fatura de cartão: o cartão que esta conta fixa paga (pagar = transferência, não despesa).
+    pays_card_account_id: Mapped[int | None] = _fk(
+        "accounts.id", ondelete="RESTRICT", nullable=True
+    )
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _updated_at()
 
@@ -345,11 +349,16 @@ class Transaction(Base):
     bill_instance_id: Mapped[int | None] = _fk(
         "bill_instances.id", ondelete="SET NULL", nullable=True
     )
+    # Despesa "Outras compras no cartão": a transferência (pagamento de fatura) que a criou.
+    origin_transaction_id: Mapped[int | None] = _fk(
+        "transactions.id", ondelete="CASCADE", nullable=True
+    )
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _updated_at()
 
     __table_args__ = (
         CheckConstraint("amount_cents > 0", name="amount_positive"),
+        Index("ix_transactions_origin_transaction_id", "origin_transaction_id"),
         Index("ix_transactions_date", "date"),
         Index("ix_transactions_account_id_date", "account_id", "date"),
         Index("ix_transactions_owner", "owner"),

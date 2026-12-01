@@ -1365,6 +1365,11 @@ export interface components {
              * @description Empréstimo que gere esta conta (só leitura; alterar ou excluir dá 409)
              */
             debt_id?: number | null;
+            /**
+             * Format: int64
+             * @description Fatura deste cartão (conta credit_card); pagar vira transferência, sem categoria
+             */
+            pays_card_account_id?: number | null;
         };
         RecurringBillCreate: {
             owner: components["schemas"]["Owner"];
@@ -1381,6 +1386,11 @@ export interface components {
             /** Format: int64 */
             category_id?: number | null;
             payment_method?: string | null;
+            /**
+             * Format: int64
+             * @description Fatura deste cartão (conta credit_card); pagar vira transferência, sem categoria
+             */
+            pays_card_account_id?: number | null;
         };
         RecurringBillUpdate: {
             owner?: components["schemas"]["Owner"];
@@ -1397,6 +1407,11 @@ export interface components {
             /** Format: int64 */
             category_id?: number | null;
             payment_method?: string | null;
+            /**
+             * Format: int64
+             * @description Fatura deste cartão (conta credit_card); pagar vira transferência, sem categoria
+             */
+            pays_card_account_id?: number | null;
         };
         RecurringBillPage: {
             items: components["schemas"]["RecurringBill"][];
@@ -1424,6 +1439,11 @@ export interface components {
              * @description Empréstimo dono da conta
              */
             debt_id?: number | null;
+            /**
+             * Format: int64
+             * @description Cartão da fatura
+             */
+            pays_card_account_id?: number | null;
         };
         BillInstancePage: {
             items: components["schemas"]["BillInstance"][];
@@ -1450,6 +1470,11 @@ export interface components {
              * @description Parcela de empréstimo, data do pagamento (padrão hoje)
              */
             date?: string | null;
+            /**
+             * Format: int64
+             * @description Fatura de cartão, categoria da diferença lançada como "Outras compras no cartão"
+             */
+            category_id?: number | null;
         };
         Debt: {
             /** Format: int64 */

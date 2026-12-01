@@ -21,6 +21,7 @@ class RecurringBillOut(BaseModel):
     category_id: int | None = None
     payment_method: str | None = None
     debt_id: int | None = None  # conta gerida por um empréstimo (só leitura)
+    pays_card_account_id: int | None = None  # fatura deste cartão (pagar = transferência)
 
 
 class RecurringBillCreate(BaseModel):
@@ -33,6 +34,7 @@ class RecurringBillCreate(BaseModel):
     account_id: int | None = None
     category_id: int | None = None
     payment_method: str | None = Field(default=None, max_length=40)
+    pays_card_account_id: int | None = None
 
 
 class RecurringBillUpdate(BaseModel):
@@ -45,6 +47,7 @@ class RecurringBillUpdate(BaseModel):
     account_id: int | None = None
     category_id: int | None = None
     payment_method: str | None = Field(default=None, max_length=40)
+    pays_card_account_id: int | None = None
 
 
 class RecurringBillPage(BaseModel):
@@ -63,6 +66,7 @@ class BillInstanceOut(BaseModel):
     status: Literal["open", "paid", "prepaid"]  # prepaid = parcela de empréstimo adiantada
     paid_transaction_id: int | None = None
     debt_id: int | None = None  # empréstimo dono da conta, se houver
+    pays_card_account_id: int | None = None  # fatura de cartão, se for
 
 
 class BillInstancePage(BaseModel):
@@ -76,3 +80,5 @@ class BillPayRequest(BaseModel):
     amount_cents: int | None = Field(default=None, gt=0)
     account_id: int | None = None
     date: dt.date | None = None
+    # Fatura de cartão: categoria da diferença ("Outras compras no cartão"), se houver.
+    category_id: int | None = None

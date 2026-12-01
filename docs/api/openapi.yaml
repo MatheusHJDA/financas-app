@@ -1639,6 +1639,10 @@ components:
           type: [integer, "null"]
           format: int64
           description: Empréstimo que gere esta conta (só leitura; alterar ou excluir dá 409)
+        pays_card_account_id:
+          type: [integer, "null"]
+          format: int64
+          description: Fatura deste cartão (conta credit_card); pagar vira transferência, sem categoria
     RecurringBillCreate:
       type: object
       required: [owner, name, amount_cents, due_day, start_month]
@@ -1652,6 +1656,10 @@ components:
         account_id: {type: [integer, "null"], format: int64}
         category_id: {type: [integer, "null"], format: int64}
         payment_method: {type: [string, "null"]}
+        pays_card_account_id:
+          type: [integer, "null"]
+          format: int64
+          description: Fatura deste cartão (conta credit_card); pagar vira transferência, sem categoria
     RecurringBillUpdate:
       type: object
       properties:
@@ -1664,6 +1672,10 @@ components:
         account_id: {type: [integer, "null"], format: int64}
         category_id: {type: [integer, "null"], format: int64}
         payment_method: {type: [string, "null"]}
+        pays_card_account_id:
+          type: [integer, "null"]
+          format: int64
+          description: Fatura deste cartão (conta credit_card); pagar vira transferência, sem categoria
     RecurringBillPage:
       type: object
       required: [items, total]
@@ -1686,6 +1698,7 @@ components:
         status: {$ref: "#/components/schemas/BillStatus"}
         paid_transaction_id: {type: [integer, "null"], format: int64}
         debt_id: {type: [integer, "null"], format: int64, description: Empréstimo dono da conta}
+        pays_card_account_id: {type: [integer, "null"], format: int64, description: Cartão da fatura, se for}
     BillInstancePage:
       type: object
       required: [items, total]
@@ -1714,6 +1727,10 @@ components:
           type: [string, "null"]
           format: date
           description: Parcela de empréstimo, data do pagamento (padrão hoje)
+        category_id:
+          type: [integer, "null"]
+          format: int64
+          description: Fatura de cartão, categoria da diferença lançada como "Outras compras no cartão"
 
     Debt:
       type: object
