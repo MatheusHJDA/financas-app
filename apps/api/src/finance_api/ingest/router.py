@@ -25,9 +25,8 @@ from finance_api.ingest.schemas import (
     IngestResult,
     ProposedTransaction,
 )
-from finance_api.transactions.router import DUPLICATE_HEADER, WARNING_HEADER
+from finance_api.transactions.router import signal
 from finance_api.transactions.schemas import TransactionOut
-from finance_api.transactions.service import TxResult
 
 router = APIRouter(tags=["ingest"])
 router.include_router(attachments_router)
@@ -101,13 +100,6 @@ def get_ingest(extraction_id: int, db: DbSession, user: User) -> IngestResult:
     return service.ingest_result(db, service.get_extraction(db, user, extraction_id))
 
 
-def _signal(response: Response, result: TxResult) -> None:
-    if result.possible_duplicates:
-        response.headers[DUPLICATE_HEADER] = ",".join(str(t.id) for t in result.possible_duplicates)
-    if result.plan_rule_warning:
-        response.headers[WARNING_HEADER] = result.plan_rule_warning
-
-
 @router.post("/drafts/confirm-batch", response_model=list[TransactionOut])
 def confirm_batch(body: ConfirmBatch, db: DbSession, user: User) -> list[TransactionOut]:
     results = service.confirm_drafts(db, user, body.draft_ids)
@@ -125,7 +117,7 @@ def confirm_draft(
 ) -> TransactionOut:
     (result,) = service.confirm_drafts(db, user, [draft_id], edited=body)
     db.commit()
-    _signal(response, result)
+    signal(response, result)
     return TransactionOut.model_validate(result.transaction)
 
 

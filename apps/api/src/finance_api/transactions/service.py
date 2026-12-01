@@ -10,6 +10,12 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from finance_api.cards.service import (
+    CardSettlement,
+    is_card,
+    pays_card,
+    settle_card_payment,
+)
 from finance_api.core.audit import record_audit
 from finance_api.core.permissions import CurrentUser, Owner, ensure_can_write
 from finance_api.db.models import Account, BillInstance, Category, Transaction
@@ -42,6 +48,7 @@ class TxResult:
     transaction: Transaction
     possible_duplicates: list[Transaction] = field(default_factory=list)
     plan_rule_warning: str | None = None
+    card: CardSettlement | None = None  # transferência para cartão: fatura paga e diferença
 
 
 def _unprocessable(detail: str) -> HTTPException:
@@ -146,8 +153,13 @@ def create_transaction(
     attachment_id: int | None = None,
     ai_extraction_id: int | None = None,
     bill_instance_id: int | None = None,
+    origin_transaction_id: int | None = None,
+    card_difference_category_id: int | None = None,
 ) -> TxResult:
-    """Valida, checa permissão (dono do registro), grava e audita. Não bloqueia duplicatas."""
+    """Valida, checa permissão (dono do registro), grava e audita. Não bloqueia duplicatas.
+
+    Transferência para cartão de crédito = pagamento de fatura (`settle_card_payment`).
+    """
     ensure_can_write(user, Owner(data.owner))
     account, category = validate(db, data)
     ensure_can_move(user, account)
@@ -165,6 +177,7 @@ def create_transaction(
         attachment_id=attachment_id,
         ai_extraction_id=ai_extraction_id,
         bill_instance_id=bill_instance_id,
+        origin_transaction_id=origin_transaction_id,
     )
     _apply(tx, data)
     db.add(tx)
@@ -177,7 +190,18 @@ def create_transaction(
         action="create",
         after=snapshot(tx),
     )
-    return TxResult(tx, duplicates, plan_rule_warning(data, account, category))
+    card = None
+    if data.kind == "transfer" and is_card(db, data.to_account_id):
+        card = settle_card_payment(
+            db,
+            user,
+            tx,
+            bill_instance_id=bill_instance_id,
+            difference_category_id=card_difference_category_id,
+        )
+    # A diferença ("Outras compras no cartão") é cobrança real: sem o aviso do plano.
+    warning = None if origin_transaction_id else plan_rule_warning(data, account, category)
+    return TxResult(tx, duplicates, warning, card)
 
 
 def release_bill_instance(db: Session, user: CurrentUser, tx: Transaction) -> None:
@@ -228,8 +252,12 @@ def update_transaction(
     ensure_can_move(user, account)
 
     before = snapshot(tx)
-    if data.kind != "expense":
-        release_bill_instance(db, user, tx)  # receita/transferência não paga conta
+    # Receita/transferência não paga conta — exceto a transferência que paga a fatura do cartão.
+    keeps_invoice = data.kind == "transfer" and pays_card(
+        db, tx.bill_instance_id, data.to_account_id
+    )
+    if data.kind != "expense" and not keeps_invoice:
+        release_bill_instance(db, user, tx)
     resplit = data.kind == "expense" and (
         data.amount_cents != tx.amount_cents or data.date != tx.date
     )

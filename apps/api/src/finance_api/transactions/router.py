@@ -15,6 +15,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import Select, func, or_, select
 
+from finance_api.cards.service import delete_differences
 from finance_api.core.audit import record_audit
 from finance_api.core.deps import DbSession, get_current_user
 from finance_api.core.permissions import CurrentUser, Owner, ensure_can_write
@@ -42,6 +43,8 @@ User = Annotated[CurrentUser, Depends(get_current_user)]
 
 DUPLICATE_HEADER = "X-Possible-Duplicate-Of"
 WARNING_HEADER = "X-Plan-Rule-Warning"
+CARD_DIFFERENCE_HEADER = "X-Card-Difference-Cents"
+CARD_BILL_HEADER = "X-Card-Bill-Paid"
 
 _KIND_LABEL = {"income": "Receita", "expense": "Despesa", "transfer": "Transferência"}
 _CSV_HEADER = [
@@ -115,11 +118,17 @@ def _get_or_404(db: DbSession, tx_id: int) -> Transaction:
     return tx
 
 
-def _signal(response: Response, result: TxResult) -> None:
+def signal(response: Response, result: TxResult) -> None:
+    """Avisos do lançamento gravado em cabeçalhos (POST /transactions e confirmar do chat)."""
     if result.possible_duplicates:
         response.headers[DUPLICATE_HEADER] = ",".join(str(t.id) for t in result.possible_duplicates)
     if result.plan_rule_warning:
         response.headers[WARNING_HEADER] = result.plan_rule_warning
+    if result.card is not None:
+        if result.card.difference is not None:
+            response.headers[CARD_DIFFERENCE_HEADER] = str(result.card.difference.amount_cents)
+        if result.card.paid_instance_id is not None:
+            response.headers[CARD_BILL_HEADER] = str(result.card.paid_instance_id)
 
 
 @router.get("/transactions", response_model=TransactionPage)
@@ -208,7 +217,7 @@ def create_transaction_endpoint(
         source="manual",
     )
     db.commit()
-    _signal(response, result)
+    signal(response, result)
     return TransactionOut.model_validate(result.transaction)
 
 
@@ -229,7 +238,7 @@ def update_transaction_endpoint(
             raise HTTPException(422, f"'{name}' não pode ser nulo.")
     result = update_transaction(db, user, tx, changes)
     db.commit()
-    _signal(response, result)
+    signal(response, result)
     return TransactionOut.model_validate(result.transaction)
 
 
@@ -242,6 +251,7 @@ def delete_transaction(tx_id: int, db: DbSession, user: User) -> Response:
         ensure_can_move(user, account)
     before = snapshot(tx)
     release_bill_instance(db, user, tx)
+    delete_differences(db, user, tx)  # "Outras compras no cartão" criada por esta transferência
     db.delete(tx)
     record_audit(
         db,
