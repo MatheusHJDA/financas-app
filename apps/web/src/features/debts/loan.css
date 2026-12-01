@@ -97,8 +97,43 @@
   border-radius: var(--radius-pill);
   font-size: var(--text-sm);
 }
-.loan-sheet__sum {
+/* Revisar pagamento: resumo em linhas (rótulo à esquerda, valor à direita) */
+.loan-review {
+  display: grid;
+  gap: var(--space-2);
   margin: 0;
+  padding: var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.loan-review__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.loan-review__row dt {
+  color: var(--color-muted);
+}
+.loan-review__row dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.loan-review__total {
+  font-size: var(--text-lg);
+}
+.loan-review__row--save dt,
+.loan-review__row--save dd {
+  color: var(--color-ok);
+}
+.loan-review__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
 }
 
 /* Barra fixa: acima da barra de navegação do celular */

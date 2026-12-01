@@ -7,6 +7,8 @@ import { bodyOf, MATHEUS, RUTH } from "../../test/appTesting";
 import { AFTER_LOAN_PAID } from "./api";
 import LoanPage, { DebtsRedirect } from "./LoanPage";
 import { LOAN_DEBT, makeInstallments, makeLoanServer, renderLoan } from "./testing";
+import sheetSource from "./PayInstallmentsSheet.tsx?raw";
+import pageSource from "./LoanPage.tsx?raw";
 
 afterEach(() => {
   cleanup();
@@ -171,4 +173,22 @@ it("só oferece contas que o usuário movimenta (Ruth não vê conta só do Math
   await waitFor(() => expect(labels().some((l) => l.includes("Nubank Ruth"))).toBe(true));
   expect(labels().some((l) => l.includes("Itaú Matheus"))).toBe(false);
   expect(select.value).not.toBe("2"); // a conta padrão da conta fixa é do Matheus
+});
+
+it("revisar pagamento mostra o resumo em linhas: parcelas, estimativa de hoje e economia", async () => {
+  await open();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar 12ª parcela" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar 13ª parcela" }));
+  fireEvent.click(btn("Revisar"));
+  const dialog = await screen.findByRole("dialog", { name: "Revisar pagamento" });
+  const value = (term: string) => within(dialog).getByText(term).nextElementSibling!.textContent;
+  expect(value("Parcelas")).toBe("2 parcelas");
+  expect(value("Estimativa hoje")).toContain("R$ 1.800,00");
+  expect(value("Você economiza")).toContain("R$ 200,00");
+  expect(within(dialog).getByLabelText("Valor cobrado")).toBeTruthy();
+});
+
+it("a revisão e a tela carregam o CSS dos formulários (sem ele os campos ficam crus fora da tela Contas)", () => {
+  // O Vite só injeta o CSS que o módulo importa: aberta direto em /dividas, a tela não passa pela de Contas.
+  for (const source of [sheetSource, pageSource]) expect(source).toContain('import "../accounts/ui.css";');
 });

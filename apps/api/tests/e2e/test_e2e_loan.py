@@ -7,6 +7,7 @@ a dívida pela API e as 13 parcelas pelo mesmo serviço da carga (`set_schedule`
 import datetime as dt
 import re
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 from e2e_support import Env, assert_layout
@@ -25,6 +26,7 @@ FACE = 141757
 LAST_FACE = 141758
 TOTAL = FACE * 12 + LAST_FACE  # 18.428,42, como no Nubank
 ALL_DEVICES = ["iphone-11", "galaxy-a13", "desktop", "small-360"]
+ARTIFACTS = Path(__file__).resolve().parent / "artifacts"  # fora do git
 
 
 def money_re(cents: int) -> re.Pattern[str]:
@@ -144,5 +146,12 @@ def test_tela_do_emprestimo_sem_rolagem_horizontal(
     expect(page.get_by_role("region", name="Parcelas selecionadas")).to_be_visible()
     assert_layout(page)
     page.get_by_role("button", name="Revisar", exact=True).tap()
-    expect(page.get_by_role("form", name="Pagar parcelas")).to_be_visible()
+    form = page.get_by_role("form", name="Pagar parcelas")
+    expect(form).to_be_visible()
     assert_layout(page)
+    # Aberta direto em /dividas (sem passar por Contas): campos com o estilo do app, não o cru.
+    for label in ("Valor cobrado", "Conta", "Data"):
+        box = form.get_by_label(label).bounding_box()
+        assert box is not None and box["height"] >= 44, (label, box)
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(ARTIFACTS / f"revisar-pagamento-{device}.png"), animations="disabled")

@@ -7,6 +7,7 @@ import { ApiError, accountOptionLabel, canWrite, errorMessage } from "../account
 import { todayIso } from "../chat/dates";
 import { centsToInput, parseBRL } from "../chat/money";
 import { AFTER_LOAN_PAID, payInstallments, type Installment } from "./api";
+import "../accounts/ui.css";
 import "./loan.css";
 
 interface Props {
@@ -84,18 +85,39 @@ function PayForm({ debtId, selected, defaultAccountId, onClose, onDone }: Props)
 
   return (
     <form className="u8-form" onSubmit={submit} noValidate aria-label="Pagar parcelas">
-      <p className="loan-sheet__sum">
-        {selected.length === 1 ? "1 parcela" : `${selected.length} parcelas`} · estimativa <Money cents={estimate} />
+      <dl className="loan-review" aria-label="Resumo do pagamento">
+        <div className="loan-review__row">
+          <dt>Parcelas</dt>
+          <dd>{selected.length === 1 ? "1 parcela" : `${selected.length} parcelas`}</dd>
+        </div>
+        <div className="loan-review__row">
+          <dt>Estimativa hoje</dt>
+          <dd className="loan-review__total">
+            <Money cents={estimate} />
+          </dd>
+        </div>
         {savings > 0 ? (
-          <>
-            <br />
-            Você economiza <Money cents={savings} />
-          </>
+          <div className="loan-review__row loan-review__row--save">
+            <dt>Você economiza</dt>
+            <dd>
+              <Money cents={savings} />
+            </dd>
+          </div>
         ) : null}
-      </p>
+      </dl>
       <div className="u8-field">
         <label htmlFor={id("amount")}>Valor cobrado</label>
-        <input id={id("amount")} inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <input
+          id={id("amount")}
+          inputMode="decimal"
+          autoComplete="off"
+          value={amount}
+          aria-describedby={id("amount-hint")}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <p id={id("amount-hint")} className="loan-review__hint">
+          Confira no app do banco: o valor final pode variar alguns centavos.
+        </p>
       </div>
       <div className="u8-field">
         <label htmlFor={id("account")}>Conta</label>

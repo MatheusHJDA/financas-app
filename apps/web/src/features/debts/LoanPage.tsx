@@ -4,6 +4,7 @@ import { Button, ErrorState, Money, Skeleton, SkeletonGroup } from "../../ui";
 import { useDebts, useLoan, useLoanAccountId, type Installment } from "./api";
 import { InstallmentList } from "./InstallmentList";
 import { PayInstallmentsSheet } from "./PayInstallmentsSheet";
+import "../accounts/ui.css";
 import "./loan.css";
 
 /** `/dividas`: abre a primeira dívida com parcelas; sem nenhuma, volta ao início. */
