@@ -13,7 +13,7 @@ público `/api/openapi.json`, `/api/docs`, `/.env` → 404; `/docs`, `/redoc`, `
 (2) bundle — os 68 arquivos de `/app/web_dist` da VPS (iguais aos servidos) comparados com cada valor do `.env`
 (≥ 8 caracteres): só `TZ` aparece; nenhum padrão de chave (sk-, PRIVATE KEY, postgres://, ghp_, pin_hash…), nenhum
 `VITE_`, nenhum `.map`. Scripts fora do git (scratchpad da sessão).
-**Próximo:** nada pendente do cartão. Abertos: Matheus trocar os PINs fáceis; menores adiados do cartão (lista acima).
+**Próximo:** nada pendente do cartão. Abertos: Matheus trocar os PINs fáceis; menores adiados do cartão (9 itens em "Pendências abertas" no fim deste arquivo; só corrigir se der erro no uso).
 
 ## (anterior) 01/12/2026, ~16:50 — cartão de crédito no ar na VPS; falta `seed.cartoes --apply` na VPS
 **Feito:** testes de prompt injection no PC com a IA real (gpt-6.1-terra) e os dados do PC, tudo em rollback
@@ -438,6 +438,30 @@ Notificações chegaram, porém a seção de contas está vazia.
 | 12/11/2026 | Permissão de lançamento (D6): além do `owner` do lançamento, quem não é admin precisa poder escrever no dono da **conta de origem**; receber numa conta alheia (destino de transferência) é livre. |
 
 ## Pendências abertas
+### Cartão de crédito — menores adiados (01/12/2026)
+Decisão do Matheus: **só corrigir se aparecer erro no uso normal**. Fluxo se for corrigir: backup da VPS → PC →
+corrigir (TDD) → Matheus revisa → VPS. Código: `cards/service.py`, `transactions/service.py`, `ingest/`,
+`bills/CardBillPay.tsx`.
+Podem confundir o saldo (primeiros da fila):
+1. PATCH que transforma uma transferência comum em transferência para cartão não liquida a fatura nem lança a
+   diferença (`update_transaction` só desfaz; não chama `settle_card_payment`). Criar já para o cartão funciona.
+2. "Confirmar todos" do chat (`/drafts/confirm-batch`) não devolve os cabeçalhos `X-Card-*` → sem o aviso da
+   diferença na tela (os dados ficam certos).
+3. Folha "Pagar fatura": escolher "Sem categoria" lança a diferença em "Outros" (o servidor cai no padrão quando
+   `category_id` vem vazio).
+Permissões (sem efeito com os dados atuais — Ruth não tem cartão próprio):
+4. DELETE de pagamento de fatura só checa permissão na conta de origem, não no cartão.
+5. Chat/Lançar podem marcar como paga a fatura de dono que a pessoa não pode alterar (a confirmação já cai antes no
+   `ensure_can_move` do cartão).
+6. Servidor não valida que `category_id` da diferença é categoria de despesa (a tela só oferece despesas).
+Cosméticos/registro:
+7. Olho fechado não esconde o valor sugerido em "Pagar fatura" nem o aviso da diferença no chat (empréstimo idem).
+8. `seed.cartoes` não avisava assinatura AMBOS indo para cartão só do Matheus (Seguro Loovi/Academia — combinado;
+   script já rodou, sem efeito).
+9. Auditoria: pagamento pelo chat guarda a ligação com a fatura só no registro da fatura (`bill_instance_id` nulo no
+   registro da transferência).
+Fora da lista (aceito): pagar a fatura antes de marcar as assinaturas do mês conta em dobro até ajuste manual.
+
 - Galaxy A13: app Tailscale + abrir o PWA (iPhone já ok).
 - U7: confirmar que o `sw.js` gerado (clássico) aceita o handler de push.
 - ~~`usage --refresh-agy` falhou~~ **resolvido em 13/11/2026**: o agy deixa um processo filho com o cwd na pasta temporária por um instante (WinError 32 ao apagar). `probe_agy_quota` em `.agents/skills/alethe/scripts/orchestrate.py` agora usa `mkdtemp` + limpeza tolerante (5 tentativas). Leitura do agy funcionando.
